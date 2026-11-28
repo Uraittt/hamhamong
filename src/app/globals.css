@@ -1,26 +1,44 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  햄하몽 색상표
+  - sky: 비행기 창밖으로 보이는 맑은 하늘
+  - cloud: 구름처럼 아주 옅은 하늘빛 배경
+*/
+@theme {
+  --color-sky-brand: #3fa9f5; /* 대표 하늘색 (아이콘, 강조) */
+  --color-sky-deep: #1877c0; /* 진한 하늘색 (버튼 배경, 흰 글씨가 잘 보이도록) */
+  --color-sky-soft: #dcf0fd; /* 옅은 하늘색 (선택된 탭 배경 등) */
+  --color-cloud: #f3f9fe; /* 구름빛 화면 배경 */
+  --color-ink: #1f2933; /* 기본 글자색 */
+  --color-ink-muted: #6b7785; /* 보조 글자색 */
+  --color-line: #e3ebf2; /* 테두리 선 */
+
+  /* 휴대폰에 기본으로 들어 있는 한글 글꼴 사용 (추가 설치 없음) */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR",
+    "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  /* 아이폰에서 가로로 돌렸을 때 글자가 멋대로 커지지 않게 */
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-cloud);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  /* 탭했을 때 생기는 회색 깜빡임 없애기 */
+  -webkit-tap-highlight-color: transparent;
+  /* 한글이 단어 중간("합/계를")에서 끊기지 않고 띄어쓰기 단위로 줄바꿈 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* iOS는 16px보다 작은 입력창을 누르면 화면을 확대해 버리므로 16px 이상으로 고정 */
+input,
+textarea,
+select {
+  font-size: max(16px, 1rem);
 }
