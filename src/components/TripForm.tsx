@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import type { TripInput } from "@/types/trip";
+import CityInput, { isCityValid, type CityValue } from "@/components/CityInput";
+import { findCity } from "@/data/cities";
+import { findUniqueCityByName } from "@/lib/citySearch";
 import { formatDuration, tripDayCount } from "@/lib/date";
 
 type TripFormProps = {
@@ -22,23 +25,58 @@ function overflowNotice(placeDays: number[], dayCount: number): string | null {
   return `${dayLabel}의 장소 ${overflow.length}곳은 지워지지 않아요.`;
 }
 
-const EMPTY: TripInput = { title: "", city: "", startDate: "", endDate: "" };
+type TextValues = { title: string; startDate: string; endDate: string };
+
+const EMPTY_TEXT: TextValues = { title: "", startDate: "", endDate: "" };
+const EMPTY_CITY: CityValue = { text: "", cityId: null, custom: false, domestic: null };
 
 const inputClass =
   "h-12 w-full rounded-2xl border border-line bg-white px-4 text-base text-ink outline-none placeholder:text-ink-muted/60 focus:border-sky-brand focus:ring-2 focus:ring-sky-soft";
 
+/** 저장된 여행 → 도시 칸 처음 상태 */
+function initialCity(initial: TripInput | undefined): CityValue {
+  if (!initial) return EMPTY_CITY;
+  const listed = findCity(initial.cityId) ?? (initial.isDomestic === undefined
+    ? findUniqueCityByName(initial.city) // 예전에 만든 여행: 이름이 하나만 맞으면 자동 선택
+    : undefined);
+  if (listed) return { text: listed.name, cityId: listed.id, custom: false, domestic: listed.domestic };
+  // 직접 입력했던 도시 (예전 여행이면 국내/해외를 아직 모름 → 한 번 골라야 함)
+  return { text: initial.city, cityId: null, custom: true, domestic: initial.isDomestic ?? null };
+}
+
+/** 도시 칸 상태 → 저장할 정보 */
+function cityFields(city: CityValue): Pick<TripInput, "city" | "cityId" | "country" | "isDomestic" | "cityCenter"> {
+  const listed = findCity(city.cityId ?? undefined);
+  if (listed) {
+    return {
+      city: listed.name,
+      cityId: listed.id,
+      country: listed.country,
+      isDomestic: listed.domestic,
+      cityCenter: { lat: listed.lat, lng: listed.lng },
+    };
+  }
+  return {
+    city: city.text.trim(),
+    cityId: undefined, // 예전에 목록 도시였다면 지워지도록 undefined로 명시
+    country: city.domestic ? "대한민국" : undefined,
+    isDomestic: city.domestic ?? undefined,
+    cityCenter: undefined,
+  };
+}
+
 // 여행 만들기·수정 화면에서 같이 쓰는 입력 양식
 export default function TripForm({ initial, placeDays = [], submitLabel, onSubmit }: TripFormProps) {
-  const [values, setValues] = useState<TripInput>(initial ?? EMPTY);
+  const [values, setValues] = useState<TextValues>(initial ?? EMPTY_TEXT);
+  const [city, setCity] = useState<CityValue>(() => initialCity(initial));
 
-  const set = (key: keyof TripInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (key: keyof TextValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
 
   const title = values.title.trim();
-  const city = values.city.trim();
   const bothDates = values.startDate !== "" && values.endDate !== "";
   const dateError = bothDates && values.endDate < values.startDate;
-  const canSubmit = title !== "" && city !== "" && bothDates && !dateError;
+  const canSubmit = title !== "" && isCityValid(city) && bothDates && !dateError;
   const notice =
     bothDates && !dateError
       ? overflowNotice(placeDays, tripDayCount(values.startDate, values.endDate))
@@ -47,9 +85,17 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
-    onSubmit({ ...values, title, city });
+    onSubmit({
+      title,
+      startDate: values.startDate,
+      endDate: values.endDate,
+      ...cityFields(city),
+    });
     // 화면을 나갔다 다시 와도 지난번에 쓴 글자가 남지 않도록 비움 (새 여행 만들기일 때)
-    if (!initial) setValues(EMPTY);
+    if (!initial) {
+      setValues(EMPTY_TEXT);
+      setCity(EMPTY_CITY);
+    }
   };
 
   return (
@@ -66,17 +112,12 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
         />
       </label>
 
-      <label className="flex flex-col gap-2">
-        <span className="text-sm font-semibold">도시</span>
-        <input
-          className={inputClass}
-          value={values.city}
-          onChange={set("city")}
-          placeholder="예) 오사카"
-          maxLength={30}
-          enterKeyHint="next"
-        />
-      </label>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="trip-city" className="text-sm font-semibold">
+          도시
+        </label>
+        <CityInput id="trip-city" value={city} onChange={setCity} inputClass={inputClass} />
+      </div>
 
       <div className="flex flex-col gap-2">
         <div className="grid grid-cols-2 gap-3">

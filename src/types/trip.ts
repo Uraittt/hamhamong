@@ -4,7 +4,11 @@
 export type Trip = {
   id: string;
   title: string; // 여행 이름
-  city: string; // 도시
+  city: string; // 도시 이름
+  cityId?: string; // 도시 목록(src/data/cities.ts)에서 고른 경우 그 도시의 id
+  country?: string; // 나라 (직접 입력한 해외 도시는 없음)
+  isDomestic?: boolean; // 국내 여행인지 → 지도 단계에서 구글맵/국내 지도 고르는 기준
+  cityCenter?: { lat: number; lng: number }; // 도시 중심 좌표 (목록에서 고른 경우만)
   startDate: string; // 시작일 "YYYY-MM-DD"
   endDate: string; // 종료일 "YYYY-MM-DD"
   createdAt: string; // 만든 시각 (자동)
@@ -12,7 +16,10 @@ export type Trip = {
 };
 
 /** 여행 만들기·수정 화면에서 사람이 직접 입력하는 부분 */
-export type TripInput = Pick<Trip, "title" | "city" | "startDate" | "endDate">;
+export type TripInput = Pick<
+  Trip,
+  "title" | "city" | "cityId" | "country" | "isDomestic" | "cityCenter" | "startDate" | "endDate"
+>;
 
 export const PLACE_CATEGORIES = ["관광", "맛집", "카페", "숙소"] as const;
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];

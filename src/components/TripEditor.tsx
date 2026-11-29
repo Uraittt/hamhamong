@@ -46,6 +46,10 @@ export default function TripEditor({ tripId }: { tripId?: string }) {
       initial={{
         title: trip.title,
         city: trip.city,
+        cityId: trip.cityId,
+        country: trip.country,
+        isDomestic: trip.isDomestic,
+        cityCenter: trip.cityCenter,
         startDate: trip.startDate,
         endDate: trip.endDate,
       }}
