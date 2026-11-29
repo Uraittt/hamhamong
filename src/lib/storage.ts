@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { AppData, Trip, TripInput } from "@/types/trip";
+import type { AppData, Place, PlaceInput, Trip, TripInput } from "@/types/trip";
 
 // 브라우저 저장소(localStorage)에 쓰는 이름. 구조가 크게 바뀌면 v2로 올림
 const STORAGE_KEY = "hamhamong:v1";
@@ -108,6 +108,73 @@ export function deleteTrip(id: string) {
 /** 일정·준비물·가계부 탭에서 보여줄 여행 고르기 */
 export function setCurrentTrip(id: string) {
   writeData({ ...readData(), currentTripId: id });
+}
+
+// ---------- 장소(일정) ----------
+
+/** 어떤 여행의 어떤 날 장소들을 순서대로 */
+export function getDayPlaces(data: AppData, tripId: string, day: number): Place[] {
+  return data.places
+    .filter((p) => p.tripId === tripId && p.day === day)
+    .sort((a, b) => a.order - b.order);
+}
+
+// 그날 맨 뒤에 붙일 순서 번호
+function nextOrder(data: AppData, tripId: string, day: number): number {
+  const places = getDayPlaces(data, tripId, day);
+  return places.length === 0 ? 0 : places[places.length - 1].order + 1;
+}
+
+/** 장소 추가 (그날 맨 뒤에 붙음) */
+export function addPlace(tripId: string, input: PlaceInput): Place {
+  const data = readData();
+  const place: Place = {
+    id: newId(),
+    tripId,
+    order: nextOrder(data, tripId, input.day),
+    ...input,
+  };
+  writeData({ ...data, places: [...data.places, place] });
+  return place;
+}
+
+/** 장소 수정 (날짜를 바꾸면 새 날짜의 맨 뒤로 이동) */
+export function updatePlace(id: string, input: PlaceInput) {
+  const data = readData();
+  writeData({
+    ...data,
+    places: data.places.map((p) => {
+      if (p.id !== id) return p;
+      const order = p.day === input.day ? p.order : nextOrder(data, p.tripId, input.day);
+      return { ...p, ...input, order };
+    }),
+  });
+}
+
+/** 장소 삭제 */
+export function deletePlace(id: string) {
+  const data = readData();
+  writeData({ ...data, places: data.places.filter((p) => p.id !== id) });
+}
+
+/** 같은 날 안에서 한 칸 위(-1) 또는 아래(+1)로 */
+export function movePlace(id: string, direction: -1 | 1) {
+  const data = readData();
+  const place = data.places.find((p) => p.id === id);
+  if (!place) return;
+  const dayPlaces = getDayPlaces(data, place.tripId, place.day);
+  const index = dayPlaces.findIndex((p) => p.id === id);
+  const neighbor = dayPlaces[index + direction];
+  if (!neighbor) return; // 이미 맨 위/맨 아래
+  // 두 장소의 순서 번호를 맞바꿈
+  writeData({
+    ...data,
+    places: data.places.map((p) => {
+      if (p.id === place.id) return { ...p, order: neighbor.order };
+      if (p.id === neighbor.id) return { ...p, order: place.order };
+      return p;
+    }),
+  });
 }
 
 /** 지금 보는 여행 (선택된 게 없거나 지워졌으면 첫 번째 여행) */

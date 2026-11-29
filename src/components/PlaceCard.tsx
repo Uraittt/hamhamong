@@ -1,0 +1,103 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Place, PlaceCategory } from "@/types/trip";
+import CardMenu from "@/components/CardMenu";
+import { deletePlace, movePlace } from "@/lib/storage";
+import { useLongPress } from "@/lib/useLongPress";
+
+// 카테고리별 아이콘과 색
+export const CATEGORY_STYLE: Record<PlaceCategory, { icon: string; chip: string }> = {
+  관광: { icon: "📍", chip: "bg-sky-soft text-sky-deep" },
+  맛집: { icon: "🍜", chip: "bg-orange-50 text-orange-600" },
+  카페: { icon: "☕", chip: "bg-amber-50 text-amber-700" },
+  숙소: { icon: "🏨", chip: "bg-violet-50 text-violet-600" },
+};
+
+type PlaceCardProps = {
+  place: Place;
+  number?: number; // 그날의 순서 번호 (날짜 미정이면 없음)
+  isFirst?: boolean;
+  isLast?: boolean;
+};
+
+// 일정표의 장소 카드 한 장
+export default function PlaceCard({ place, number, isFirst, isLast }: PlaceCardProps) {
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const style = CATEGORY_STYLE[place.category];
+  const editHref = `/schedule/places/${place.id}/edit`;
+  const canMove = number !== undefined; // 날짜 미정 장소는 순서 바꾸기 없음
+
+  // 탭: 수정 화면 / 길게 누르기: 메뉴
+  const press = useLongPress(
+    () => setMenuOpen(true),
+    () => router.push(editHref),
+  );
+
+  const handleDelete = () => {
+    if (window.confirm(`'${place.name}'을(를) 일정에서 삭제할까요?`)) deletePlace(place.id);
+  };
+
+  return (
+    <li className="relative rounded-3xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
+      <button
+        type="button"
+        {...press}
+        className="flex w-full select-none gap-3 rounded-3xl p-4 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
+      >
+        {number !== undefined && (
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-deep text-sm font-bold text-white">
+            {number}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${style.chip}`}>
+              {style.icon} {place.category}
+            </span>
+            {place.time && (
+              <span className="text-sm font-semibold text-ink-muted">{place.time}</span>
+            )}
+          </div>
+          <h3 className="mt-1 text-base font-bold break-all">{place.name}</h3>
+          {place.memo && (
+            <p className="mt-1 line-clamp-2 text-sm whitespace-pre-line text-ink-muted">
+              {place.memo}
+            </p>
+          )}
+        </div>
+      </button>
+
+      {place.mapUrl && (
+        <div className={`px-4 pb-4 ${number !== undefined ? "pl-14" : ""}`}>
+          <a
+            href={place.mapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center gap-1 rounded-full border border-line px-4 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+          >
+            지도 보기 ↗
+          </a>
+        </div>
+      )}
+
+      <CardMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        label={`${place.name} 설정`}
+        items={[
+          { label: "수정", href: editHref },
+          ...(canMove
+            ? [
+                { label: "↑ 위로", disabled: isFirst, onSelect: () => movePlace(place.id, -1) },
+                { label: "↓ 아래로", disabled: isLast, onSelect: () => movePlace(place.id, 1) },
+              ]
+            : []),
+          { label: "삭제", danger: true, onSelect: handleDelete },
+        ]}
+      />
+    </li>
+  );
+}

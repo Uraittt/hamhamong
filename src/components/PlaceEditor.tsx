@@ -1,0 +1,83 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import EmptyState from "@/components/EmptyState";
+import PlaceForm from "@/components/PlaceForm";
+import { addPlace, getCurrentTrip, updatePlace, useAppData } from "@/lib/storage";
+import { formatDayDate, tripDayCount } from "@/lib/date";
+
+const homeButtonClass =
+  "flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white";
+
+// placeId가 없으면 "장소 추가", 있으면 "장소 수정"
+export default function PlaceEditor({ placeId }: { placeId?: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const data = useAppData();
+
+  if (!data) return null; // 저장소 읽는 중
+
+  const place = placeId ? data.places.find((p) => p.id === placeId) : undefined;
+  const trip = place
+    ? data.trips.find((t) => t.id === place.tripId)
+    : getCurrentTrip(data);
+
+  if (!trip || (placeId && !place)) {
+    return (
+      <EmptyState
+        icon="🔍"
+        title={placeId ? "장소를 찾을 수 없어요" : "먼저 여행을 만들어 주세요"}
+        description={placeId ? "이미 삭제된 장소일 수 있어요." : undefined}
+      >
+        <Link href={placeId ? "/schedule" : "/trips/new"} className={homeButtonClass}>
+          {placeId ? "일정으로" : "+ 새 여행 만들기"}
+        </Link>
+      </EmptyState>
+    );
+  }
+
+  // 날짜 고르기 목록: Day 1 ~ 마지막 날 (+ 지금 날짜 미정이면 그 칸도)
+  const dayCount = tripDayCount(trip.startDate, trip.endDate);
+  const dayOptions = Array.from({ length: dayCount }, (_, i) => ({
+    value: i + 1,
+    label: `Day ${i + 1} · ${formatDayDate(trip.startDate, i + 1)}`,
+  }));
+  if (place && place.day > dayCount) {
+    dayOptions.push({ value: place.day, label: "날짜 미정" });
+  }
+
+  if (place) {
+    return (
+      <PlaceForm
+        // 장소 정보가 바뀌면 양식을 새로 그려서 최신 값으로 시작
+        key={JSON.stringify(place)}
+        dayOptions={dayOptions}
+        initial={place}
+        submitLabel="수정 완료"
+        onSubmit={(input) => {
+          updatePlace(place.id, input);
+          router.push("/schedule");
+        }}
+      />
+    );
+  }
+
+  // 주소의 ?day=2 → Day 2에 추가 (이상한 값이면 Day 1)
+  const askedDay = Number(searchParams.get("day"));
+  const day = askedDay >= 1 && askedDay <= dayCount ? Math.floor(askedDay) : 1;
+
+  return (
+    <PlaceForm
+      // 장소를 하나 추가할 때마다(개수가 바뀌면) 빈 양식으로 새로 시작
+      key={`${trip.id}-${day}-${data.places.length}`}
+      dayOptions={dayOptions}
+      initial={{ day }}
+      submitLabel="저장하기"
+      onSubmit={(input) => {
+        addPlace(trip.id, input);
+        router.push("/schedule");
+      }}
+    />
+  );
+}

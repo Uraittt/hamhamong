@@ -2,13 +2,25 @@
 
 import { useState } from "react";
 import type { TripInput } from "@/types/trip";
-import { formatDuration } from "@/lib/date";
+import { formatDuration, tripDayCount } from "@/lib/date";
 
 type TripFormProps = {
   initial?: TripInput; // 수정할 때는 기존 값을 채워서 시작
+  placeDays?: number[]; // 수정할 때: 이 여행 장소들이 각각 며칠째에 있는지
   submitLabel: string;
   onSubmit: (input: TripInput) => void;
 };
+
+// 여행 기간이 줄면 밀려나는 장소 안내 문구 (없으면 null)
+// 예) "Day 4의 장소 2곳은 지워지지 않아요."
+function overflowNotice(placeDays: number[], dayCount: number): string | null {
+  const overflow = placeDays.filter((d) => d > dayCount);
+  if (overflow.length === 0) return null;
+  const first = Math.min(...overflow);
+  const last = Math.max(...overflow);
+  const dayLabel = first === last ? `Day ${first}` : `Day ${first}~${last}`;
+  return `${dayLabel}의 장소 ${overflow.length}곳은 지워지지 않아요.`;
+}
 
 const EMPTY: TripInput = { title: "", city: "", startDate: "", endDate: "" };
 
@@ -16,7 +28,7 @@ const inputClass =
   "h-12 w-full rounded-2xl border border-line bg-white px-4 text-base text-ink outline-none placeholder:text-ink-muted/60 focus:border-sky-brand focus:ring-2 focus:ring-sky-soft";
 
 // 여행 만들기·수정 화면에서 같이 쓰는 입력 양식
-export default function TripForm({ initial, submitLabel, onSubmit }: TripFormProps) {
+export default function TripForm({ initial, placeDays = [], submitLabel, onSubmit }: TripFormProps) {
   const [values, setValues] = useState<TripInput>(initial ?? EMPTY);
 
   const set = (key: keyof TripInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -27,6 +39,10 @@ export default function TripForm({ initial, submitLabel, onSubmit }: TripFormPro
   const bothDates = values.startDate !== "" && values.endDate !== "";
   const dateError = bothDates && values.endDate < values.startDate;
   const canSubmit = title !== "" && city !== "" && bothDates && !dateError;
+  const notice =
+    bothDates && !dateError
+      ? overflowNotice(placeDays, tripDayCount(values.startDate, values.endDate))
+      : null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,6 +113,24 @@ export default function TripForm({ initial, submitLabel, onSubmit }: TripFormPro
               {formatDuration(values.startDate, values.endDate)}
             </p>
           )
+        )}
+
+        {/* 기간을 줄이면 저장하기 전에 미리 안심시켜 주기 */}
+        {notice && (
+          <div
+            role="status"
+            className="mt-1 flex gap-2 rounded-2xl bg-sky-soft px-4 py-3 text-sm leading-relaxed text-ink"
+          >
+            <span aria-hidden className="font-bold text-sky-deep">
+              ⓘ
+            </span>
+            <p>
+              <strong className="font-semibold">{notice}</strong>
+              <br />
+              일정 탭 맨 아래 &lsquo;날짜 미정&rsquo;에 모아 둘게요. 날짜를 다시 늘리면 원래 Day로
+              돌아와요.
+            </p>
+          </div>
         )}
       </div>
 

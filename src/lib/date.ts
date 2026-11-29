@@ -28,6 +28,18 @@ export function formatDuration(startDate: string, endDate: string): string {
   return nights === 0 ? "당일치기" : `${nights}박 ${nights + 1}일`;
 }
 
+/** 여행이 며칠짜리인지 (3박 4일 → 4) */
+export function tripDayCount(startDate: string, endDate: string): number {
+  return daysBetween(startDate, endDate) + 1;
+}
+
+/** Day N의 날짜: Day 1 = 시작일. "3.2(화)" 형태 */
+export function formatDayDate(startDate: string, day: number): string {
+  const date = toDate(startDate);
+  date.setDate(date.getDate() + day - 1);
+  return `${date.getMonth() + 1}.${date.getDate()}(${WEEKDAYS[date.getDay()]})`;
+}
+
 /** "3.1(월)" 형태. 올해가 아니면 앞에 연도를 붙여요: "2027.3.1(월)" */
 function formatShort(ymd: string, withYear: boolean): string {
   const date = toDate(ymd);

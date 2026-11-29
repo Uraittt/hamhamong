@@ -49,6 +49,7 @@ export default function TripEditor({ tripId }: { tripId?: string }) {
         startDate: trip.startDate,
         endDate: trip.endDate,
       }}
+      placeDays={data.places.filter((p) => p.tripId === trip.id).map((p) => p.day)}
       submitLabel="수정 완료"
       onSubmit={(input) => {
         updateTrip(trip.id, input);
