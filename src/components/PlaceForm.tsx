@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { PLACE_CATEGORIES, type PlaceCategory, type PlaceInput } from "@/types/trip";
 import { CATEGORY_STYLE } from "@/components/PlaceCard";
+import PlaceSearch from "@/components/PlaceSearch";
+import { hasKey, type LatLng, type MapProvider } from "@/lib/maps/config";
 
 type DayOption = { value: number; label: string };
 
 type PlaceFormProps = {
   dayOptions: DayOption[]; // 고를 수 있는 날짜 목록
   initial: Partial<PlaceInput> & { day: number };
+  searchProvider: MapProvider; // 장소 검색에 쓸 지도 (해외 구글 / 국내 카카오)
+  searchCenter?: LatLng; // 이 근처 결과를 먼저
   submitLabel: string;
   onSubmit: (input: PlaceInput) => void;
 };
@@ -23,13 +27,25 @@ function extractUrl(text: string): string | null {
 }
 
 // 장소 추가·수정 화면에서 같이 쓰는 입력 양식
-export default function PlaceForm({ dayOptions, initial, submitLabel, onSubmit }: PlaceFormProps) {
+export default function PlaceForm({
+  dayOptions,
+  initial,
+  searchProvider,
+  searchCenter,
+  submitLabel,
+  onSubmit,
+}: PlaceFormProps) {
   const [day, setDay] = useState(initial.day);
   const [name, setName] = useState(initial.name ?? "");
   const [category, setCategory] = useState<PlaceCategory | null>(initial.category ?? null);
   const [time, setTime] = useState(initial.time ?? "");
   const [memo, setMemo] = useState(initial.memo ?? "");
   const [mapText, setMapText] = useState(initial.mapUrl ?? "");
+  // 지도 핀 위치 (검색으로 고른 경우만 있음)
+  const [coords, setCoords] = useState<LatLng | null>(
+    initial.lat !== undefined && initial.lng !== undefined ? { lat: initial.lat, lng: initial.lng } : null,
+  );
+  const [pickedAddress, setPickedAddress] = useState("");
 
   const mapUrl = mapText.trim() === "" ? "" : extractUrl(mapText);
   const mapError = mapUrl === null;
@@ -46,11 +62,56 @@ export default function PlaceForm({ dayOptions, initial, submitLabel, onSubmit }
       time: time || undefined,
       memo: memo.trim() || undefined,
       mapUrl: mapUrl || undefined,
+      // 위치를 지웠으면 undefined로 명시해서 예전 위치도 지워지게
+      lat: coords?.lat,
+      lng: coords?.lng,
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      {hasKey(searchProvider) && (
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-semibold">
+            장소 검색 <span className="font-normal text-ink-muted">(고르면 아래 칸이 자동으로 채워져요)</span>
+          </span>
+          <PlaceSearch
+            provider={searchProvider}
+            center={searchCenter}
+            inputClass={inputClass}
+            onPick={(p) => {
+              setName(p.name);
+              setMapText(p.mapUrl);
+              setCoords({ lat: p.lat, lng: p.lng });
+              setPickedAddress(p.address);
+              if (p.category) setCategory(p.category); // 추천일 뿐, 아래에서 바꿀 수 있음
+            }}
+          />
+          {coords ? (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-sky-soft px-4 py-2">
+              <p className="min-w-0 text-sm text-sky-deep">
+                <span className="font-semibold">📍 지도에 표시돼요</span>
+                {pickedAddress && <span className="block truncate text-xs text-ink-muted">{pickedAddress}</span>}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setCoords(null);
+                  setPickedAddress("");
+                }}
+                className="h-11 shrink-0 px-2 text-sm font-semibold text-ink-muted"
+              >
+                위치 지우기
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              검색하지 않고 이름만 적어도 저장돼요. 대신 지도에는 표시되지 않아요.
+            </p>
+          )}
+        </div>
+      )}
+
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold">날짜</span>
         <select

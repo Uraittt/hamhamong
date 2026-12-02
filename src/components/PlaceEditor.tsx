@@ -6,6 +6,7 @@ import EmptyState from "@/components/EmptyState";
 import PlaceForm from "@/components/PlaceForm";
 import { addPlace, getCurrentTrip, updatePlace, useAppData } from "@/lib/storage";
 import { formatDayDate, tripDayCount } from "@/lib/date";
+import { mapProviderFor } from "@/lib/maps/config";
 
 const homeButtonClass =
   "flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white";
@@ -47,12 +48,20 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
     dayOptions.push({ value: place.day, label: "날짜 미정" });
   }
 
+  // 장소 검색: 해외는 구글, 국내는 카카오. 여행 도시(없으면 이미 넣은 장소) 근처를 먼저 찾음
+  const searchProvider = mapProviderFor(trip);
+  const anyPlaced = data.places.find((p) => p.tripId === trip.id && p.lat !== undefined && p.lng !== undefined);
+  const searchCenter =
+    trip.cityCenter ?? (anyPlaced ? { lat: anyPlaced.lat!, lng: anyPlaced.lng! } : undefined);
+
   if (place) {
     return (
       <PlaceForm
         // 장소 정보가 바뀌면 양식을 새로 그려서 최신 값으로 시작
         key={JSON.stringify(place)}
         dayOptions={dayOptions}
+        searchProvider={searchProvider}
+        searchCenter={searchCenter}
         initial={place}
         submitLabel="수정 완료"
         onSubmit={(input) => {
@@ -72,6 +81,8 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
       // 장소를 하나 추가할 때마다(개수가 바뀌면) 빈 양식으로 새로 시작
       key={`${trip.id}-${day}-${data.places.length}`}
       dayOptions={dayOptions}
+      searchProvider={searchProvider}
+      searchCenter={searchCenter}
       initial={{ day }}
       submitLabel="저장하기"
       onSubmit={(input) => {

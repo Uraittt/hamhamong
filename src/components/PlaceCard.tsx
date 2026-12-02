@@ -20,10 +20,12 @@ type PlaceCardProps = {
   number?: number; // 그날의 순서 번호 (날짜 미정이면 없음)
   isFirst?: boolean;
   isLast?: boolean;
+  color?: string; // 순서 번호 색 (지도의 Day 색과 같게)
+  highlighted?: boolean; // 지도에서 핀을 눌렀을 때 잠깐 강조
 };
 
 // 일정표의 장소 카드 한 장
-export default function PlaceCard({ place, number, isFirst, isLast }: PlaceCardProps) {
+export default function PlaceCard({ place, number, isFirst, isLast, color, highlighted }: PlaceCardProps) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const style = CATEGORY_STYLE[place.category];
@@ -41,14 +43,22 @@ export default function PlaceCard({ place, number, isFirst, isLast }: PlaceCardP
   };
 
   return (
-    <li className="relative rounded-3xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
+    <li
+      id={`place-${place.id}`}
+      className={`relative scroll-mt-24 rounded-3xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)] transition-shadow ${
+        highlighted ? "ring-2 ring-sky-brand" : ""
+      }`}
+    >
       <button
         type="button"
         {...press}
         className="flex w-full select-none gap-3 rounded-3xl p-4 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
       >
         {number !== undefined && (
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-deep text-sm font-bold text-white">
+          <span
+            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-deep text-sm font-bold text-white"
+            style={color ? { backgroundColor: color } : undefined}
+          >
             {number}
           </span>
         )}
@@ -59,6 +69,9 @@ export default function PlaceCard({ place, number, isFirst, isLast }: PlaceCardP
             </span>
             {place.time && (
               <span className="text-sm font-semibold text-ink-muted">{place.time}</span>
+            )}
+            {(place.lat === undefined || place.lng === undefined) && (
+              <span className="text-xs text-ink-muted/70">📍 위치 없음</span>
             )}
           </div>
           <h3 className="mt-1 text-base font-bold break-all">{place.name}</h3>

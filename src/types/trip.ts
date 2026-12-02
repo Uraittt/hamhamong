@@ -40,7 +40,10 @@ export type Place = {
 };
 
 /** 장소 추가·수정 화면에서 사람이 직접 입력하는 부분 */
-export type PlaceInput = Pick<Place, "day" | "name" | "category" | "time" | "memo" | "mapUrl">;
+export type PlaceInput = Pick<
+  Place,
+  "day" | "name" | "category" | "time" | "memo" | "mapUrl" | "lat" | "lng"
+>;
 
 /** 준비물 한 개 (준비물 기능 단계에서 사용) */
 export type ChecklistItem = {
