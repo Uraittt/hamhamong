@@ -204,9 +204,10 @@ export default function ScheduleView() {
             className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-2 text-sm text-white shadow-lg"
           >
             <span>
+              {/* "Day 1을/Day 2를"처럼 숫자마다 조사가 달라서, 조사가 필요 없는 문장으로 */}
               {sortNotice.previous
-                ? `Day ${sortNotice.day}를 거리순으로 정렬했어요`
-                : `Day ${sortNotice.day}는 이미 거리순이에요`}
+                ? `Day ${sortNotice.day} 장소를 거리순으로 정렬했어요`
+                : `Day ${sortNotice.day} 장소는 이미 거리순이에요`}
             </span>
             {sortNotice.previous && (
               <button
