@@ -52,13 +52,13 @@ export function createPinElement(
     wrap.appendChild(label);
   }
 
-  // 카카오 핀만 여기서 탭을 처리 (지도까지 클릭이 전달되지 않게 막음)
-  // 구글 핀은 클릭이 구글까지 전달돼야 gmp-click 신호가 오므로 막으면 안 돼요
-  if (!anchorBottom) {
-    wrap.addEventListener("click", (e) => {
-      e.stopPropagation();
-      onTap();
-    });
-  }
+  // 핀 탭 처리
+  // - 카카오: 지도까지 클릭이 전달되지 않게 막음
+  // - 구글: 구글의 gmp-click 신호가 가끔 안 와서 여기서도 한 번 더 받음.
+  //   대신 막지는 않음 (막으면 gmp-click이 아예 안 옴). 두 번 불려도 결과는 같아요.
+  wrap.addEventListener("click", (e) => {
+    if (!anchorBottom) e.stopPropagation();
+    onTap();
+  });
   return wrap;
 }

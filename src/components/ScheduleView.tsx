@@ -6,12 +6,17 @@ import CurrentTripNotice from "@/components/CurrentTripNotice";
 import PageHeader from "@/components/PageHeader";
 import PlaceCard from "@/components/PlaceCard";
 import TripMap from "@/components/map/TripMap";
-import { getCurrentTrip, getDayPlaces, useAppData } from "@/lib/storage";
+import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/storage";
 import { dayColor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
+import { nearestNeighborOrder } from "@/lib/geo";
 import { formatDateRange, formatDayDate, formatDuration, tripDayCount } from "@/lib/date";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
+const UNDO_MS = 5000; // 거리순 정렬 후 [되돌리기]를 보여주는 시간
+const MIN_FOR_SORT = 3; // 위치 있는 장소가 이만큼 있어야 [거리순] 버튼 표시 (2곳이면 바뀔 게 없음)
+
+type SortNotice = { day: number; previous: string[] | null }; // previous가 null이면 "이미 거리순"
 
 // 일정 탭 전체: 지도 + Day별 장소 목록 + 날짜 미정
 export default function ScheduleView() {
@@ -26,6 +31,35 @@ export default function ScheduleView() {
     document.getElementById(`place-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (highlightTimer.current) clearTimeout(highlightTimer.current);
     highlightTimer.current = setTimeout(() => setSelectedId(null), HIGHLIGHT_MS);
+  };
+
+  // 거리순 정렬 + 5초 동안 [되돌리기]
+  const [sortNotice, setSortNotice] = useState<SortNotice | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNotice = (notice: SortNotice) => {
+    setSortNotice(notice);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setSortNotice(null), UNDO_MS);
+  };
+
+  const handleSortByDistance = (tripId: string, day: number) => {
+    if (!data) return;
+    const places = getDayPlaces(data, tripId, day);
+    const before = places.map((p) => p.id);
+    const after = nearestNeighborOrder(places);
+    if (after.join() === before.join()) {
+      showNotice({ day, previous: null });
+      return;
+    }
+    setDayOrder(after);
+    showNotice({ day, previous: before });
+  };
+
+  const handleUndo = () => {
+    if (sortNotice?.previous) setDayOrder(sortNotice.previous);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setSortNotice(null);
   };
 
   if (!data || !trip) {
@@ -79,6 +113,8 @@ export default function ScheduleView() {
           </Link>
 
           <TripMap
+            // 다른 여행으로 바꾸면 Day 선택도 새로 (그 여행의 Day 1 / 오늘의 Day부터)
+            key={trip.id}
             trip={trip}
             dayCount={dayCount}
             points={points}
@@ -90,18 +126,31 @@ export default function ScheduleView() {
 
         {days.map((day) => {
           const places = getDayPlaces(data, trip.id, day);
+          const locatedCount = places.filter((p) => p.lat !== undefined && p.lng !== undefined).length;
           return (
             <section key={day} aria-labelledby={`day-${day}`}>
-              <h2 id={`day-${day}`} className="mb-3 flex items-center gap-2">
-                {/* 지도의 핀·경로선과 같은 색 */}
-                <span
-                  aria-hidden
-                  className="h-3 w-3 rounded-full"
-                  style={{ backgroundColor: dayColor(day) }}
-                />
-                <span className="text-lg font-bold">Day {day}</span>
-                <span className="text-sm text-ink-muted">{formatDayDate(trip.startDate, day)}</span>
-              </h2>
+              <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
+                <h2 id={`day-${day}`} className="flex items-center gap-2">
+                  {/* 지도의 핀·경로선과 같은 색 */}
+                  <span
+                    aria-hidden
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: dayColor(day) }}
+                  />
+                  <span className="text-lg font-bold">Day {day}</span>
+                  <span className="text-sm text-ink-muted">{formatDayDate(trip.startDate, day)}</span>
+                </h2>
+                {locatedCount >= MIN_FOR_SORT && (
+                  <button
+                    type="button"
+                    onClick={() => handleSortByDistance(trip.id, day)}
+                    aria-label={`Day ${day} 장소를 거리순으로 정렬`}
+                    className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+                  >
+                    <span aria-hidden>↕</span> 거리순
+                  </button>
+                )}
+              </div>
               {places.length === 0 ? (
                 <p className="mb-3 text-sm text-ink-muted">아직 일정이 없어요.</p>
               ) : (
@@ -146,6 +195,31 @@ export default function ScheduleView() {
           </section>
         )}
       </main>
+
+      {/* 거리순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
+      {sortNotice && (
+        <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] z-40 mx-auto max-w-[480px] px-5">
+          <div
+            role="status"
+            className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-2 text-sm text-white shadow-lg"
+          >
+            <span>
+              {sortNotice.previous
+                ? `Day ${sortNotice.day}를 거리순으로 정렬했어요`
+                : `Day ${sortNotice.day}는 이미 거리순이에요`}
+            </span>
+            {sortNotice.previous && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="h-11 shrink-0 px-2 font-bold text-sky-brand"
+              >
+                되돌리기
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

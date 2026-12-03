@@ -70,6 +70,7 @@ export default function GoogleMapView({ points, fallback, selectedId, onSelect }
             strokeColor: dayPoints[0].color,
             strokeOpacity: 0.85,
             strokeWeight: 3,
+            clickable: false, // 선이 핀 클릭을 가로채지 않도록
           }),
         );
       }
@@ -78,8 +79,8 @@ export default function GoogleMapView({ points, fallback, selectedId, onSelect }
         const marker = new AdvancedMarkerElement({
           map,
           position: { lat: p.lat, lng: p.lng },
-          // 구글 핀은 안쪽 클릭을 구글이 먼저 받으므로, 탭은 아래 gmp-click으로 처리
-          content: createPinElement(p, selected, () => {}, true),
+          // 탭은 핀 안쪽 클릭 + 아래 gmp-click 두 곳에서 받음 (한쪽이 빠져도 동작하게)
+          content: createPinElement(p, selected, () => select(p.id), true),
           zIndex: selected ? 1000 : p.number,
           title: p.name,
           gmpClickable: true,

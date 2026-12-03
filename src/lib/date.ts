@@ -33,6 +33,12 @@ export function tripDayCount(startDate: string, endDate: string): number {
   return daysBetween(startDate, endDate) + 1;
 }
 
+/** 오늘이 여행 며칠째인지 (여행 기간이 아니면 null) */
+export function todayTripDay(startDate: string, endDate: string, today: string = todayYmd()): number | null {
+  if (today < startDate || today > endDate) return null;
+  return daysBetween(startDate, today) + 1;
+}
+
 /** Day N의 날짜: Day 1 = 시작일. "3.2(화)" 형태 */
 export function formatDayDate(startDate: string, day: number): string {
   const date = toDate(startDate);

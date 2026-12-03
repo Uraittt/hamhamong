@@ -7,6 +7,7 @@ import KakaoMapView from "@/components/map/KakaoMapView";
 import MapStatus from "@/components/map/MapStatus";
 import { fallbackCenter, hasKey, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
+import { todayTripDay } from "@/lib/date";
 
 type TripMapProps = {
   trip: Trip;
@@ -19,16 +20,19 @@ type TripMapProps = {
 
 // 일정 탭 맨 위: Day 고르기 버튼 + 지도 (해외 구글 / 국내 카카오)
 export default function TripMap({ trip, dayCount, points, missingCount, selectedId, onSelect }: TripMapProps) {
-  const [dayFilter, setDayFilter] = useState<number | "all">("all");
-  // 여행 기간을 줄여서 고른 Day가 없어졌으면 "전체"로
-  const activeDay = dayFilter !== "all" && dayFilter > dayCount ? "all" : dayFilter;
+  // 처음 보여줄 Day: 여행 중이면 오늘의 Day, 아니면 Day 1
+  const [dayFilter, setDayFilter] = useState<number>(
+    () => todayTripDay(trip.startDate, trip.endDate) ?? 1,
+  );
+  // 여행 기간을 줄여서 고른 Day가 없어졌으면 마지막 Day로
+  const activeDay = Math.min(dayFilter, dayCount);
 
   const provider = mapProviderFor(trip);
-  const shown = activeDay === "all" ? points : points.filter((p) => p.day === activeDay);
+  const shown = points.filter((p) => p.day === activeDay);
   const fallback = fallbackCenter(trip, provider);
   const View = provider === "google" ? GoogleMapView : KakaoMapView;
 
-  const chips: (number | "all")[] = ["all", ...Array.from({ length: dayCount }, (_, i) => i + 1)];
+  const chips = Array.from({ length: dayCount }, (_, i) => i + 1);
 
   return (
     <section aria-label="지도" className="flex flex-col gap-2">
@@ -46,7 +50,7 @@ export default function TripMap({ trip, dayCount, points, missingCount, selected
                 on ? "bg-sky-deep text-white" : "border border-line bg-white text-ink-muted"
               }`}
             >
-              {chip === "all" ? "전체" : `Day ${chip}`}
+              Day {chip}
             </button>
           );
         })}
@@ -69,7 +73,7 @@ export default function TripMap({ trip, dayCount, points, missingCount, selected
           <MapStatus
             position="top"
             text={
-              activeDay === "all"
+              points.length === 0
                 ? "장소를 검색해서 추가하면 여기에 핀이 꽂혀요"
                 : `Day ${activeDay}에는 지도에 표시할 장소가 없어요`
             }

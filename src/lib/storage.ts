@@ -177,6 +177,16 @@ export function movePlace(id: string, direction: -1 | 1) {
   });
 }
 
+/** 그날 장소 순서를 통째로 바꾸기 (거리순 정렬, 되돌리기에서 사용). ids 순서대로 0,1,2… */
+export function setDayOrder(ids: string[]) {
+  const data = readData();
+  const position = new Map(ids.map((id, i) => [id, i]));
+  writeData({
+    ...data,
+    places: data.places.map((p) => (position.has(p.id) ? { ...p, order: position.get(p.id)! } : p)),
+  });
+}
+
 /** 지금 보는 여행 (선택된 게 없거나 지워졌으면 첫 번째 여행) */
 export function getCurrentTrip(data: AppData): Trip | null {
   return (
