@@ -10,7 +10,7 @@ import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/sto
 import { dayColor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
-import { formatDateRange, formatDayDate, formatDuration, tripDayCount } from "@/lib/date";
+import { dayWeekday, formatDateRange, formatDayDate, formatDuration, tripDayCount } from "@/lib/date";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
 const UNDO_MS = 5000; // 거리순 정렬 후 [되돌리기]를 보여주는 시간
@@ -164,6 +164,7 @@ export default function ScheduleView() {
                       isLast={i === places.length - 1}
                       color={dayColor(day)}
                       highlighted={place.id === selectedId}
+                      weekday={dayWeekday(trip.startDate, day)}
                     />
                   ))}
                 </ol>

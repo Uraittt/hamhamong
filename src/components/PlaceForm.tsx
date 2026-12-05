@@ -5,6 +5,9 @@ import { PLACE_CATEGORIES, type PlaceCategory, type PlaceInput } from "@/types/t
 import { CATEGORY_STYLE } from "@/components/PlaceCard";
 import PlaceSearch from "@/components/PlaceSearch";
 import { hasKey, type LatLng, type MapProvider } from "@/lib/maps/config";
+import HoursInput from "@/components/HoursInput";
+import { weeklySummary } from "@/lib/hours";
+import type { WeeklyHours } from "@/types/trip";
 
 type DayOption = { value: number; label: string };
 
@@ -46,6 +49,10 @@ export default function PlaceForm({
     initial.lat !== undefined && initial.lng !== undefined ? { lat: initial.lat, lng: initial.lng } : null,
   );
   const [pickedAddress, setPickedAddress] = useState("");
+  // 영업시간: 구글에서 받아왔거나 직접 입력
+  const [hours, setHours] = useState<WeeklyHours | undefined>(initial.hours);
+  const [hoursSource, setHoursSource] = useState(initial.hoursSource);
+  const [hoursInputKey, setHoursInputKey] = useState(0); // 직접 입력 칸을 비우고 새로 그릴 때 사용
 
   const mapUrl = mapText.trim() === "" ? "" : extractUrl(mapText);
   const mapError = mapUrl === null;
@@ -65,7 +72,15 @@ export default function PlaceForm({
       // 위치를 지웠으면 undefined로 명시해서 예전 위치도 지워지게
       lat: coords?.lat,
       lng: coords?.lng,
+      hours,
+      hoursSource: hours ? hoursSource : undefined,
     });
+  };
+
+  const resetHours = (next?: WeeklyHours, source?: "google" | "manual") => {
+    setHours(next);
+    setHoursSource(source);
+    setHoursInputKey((k) => k + 1);
   };
 
   return (
@@ -85,6 +100,8 @@ export default function PlaceForm({
               setCoords({ lat: p.lat, lng: p.lng });
               setPickedAddress(p.address);
               if (p.category) setCategory(p.category); // 추천일 뿐, 아래에서 바꿀 수 있음
+              // 다른 장소를 골랐으니 영업시간도 새로 (구글은 받아온 값, 없으면 비움)
+              resetHours(p.hours, p.hours ? "google" : undefined);
             }}
           />
           {coords ? (
@@ -191,6 +208,47 @@ export default function PlaceForm({
           rows={3}
         />
       </label>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-semibold">
+          영업시간{" "}
+          <span className="font-normal text-ink-muted">
+            {hoursSource === "google" && hours ? "(구글 지도 정보)" : "(선택)"}
+          </span>
+        </span>
+        {hoursSource === "google" && hours ? (
+          // 구글에서 받아온 요일별 영업시간 (틀렸으면 지우고 직접 입력)
+          <div className="rounded-2xl bg-white p-4">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              {weeklySummary(hours).map(([day, text]) => (
+                <div key={day} className="contents">
+                  <dt className="font-semibold">{day}</dt>
+                  <dd className={text === "휴무" ? "text-red-500" : "text-ink"}>{text}</dd>
+                </div>
+              ))}
+            </dl>
+            <button
+              type="button"
+              onClick={() => resetHours(undefined, undefined)}
+              className="mt-2 h-11 text-sm font-semibold text-ink-muted"
+            >
+              영업시간 지우고 직접 입력
+            </button>
+          </div>
+        ) : (
+          <HoursInput
+            key={hoursInputKey}
+            initial={hours}
+            inputClass={inputClass}
+            // 국내(카카오)는 영업시간을 주지 않아서 카카오맵에서 보고 옮겨 적을 수 있게 링크
+            checkUrl={searchProvider === "kakao" && mapUrl ? mapUrl : undefined}
+            onChange={(next) => {
+              setHours(next);
+              setHoursSource(next ? "manual" : undefined);
+            }}
+          />
+        )}
+      </div>
 
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold">

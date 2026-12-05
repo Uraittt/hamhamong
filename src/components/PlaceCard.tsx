@@ -6,6 +6,7 @@ import type { Place, PlaceCategory } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
 import { deletePlace, movePlace } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
+import { statusOnWeekday } from "@/lib/hours";
 
 // 카테고리별 아이콘과 색
 export const CATEGORY_STYLE: Record<PlaceCategory, { icon: string; chip: string }> = {
@@ -22,10 +23,21 @@ type PlaceCardProps = {
   isLast?: boolean;
   color?: string; // 순서 번호 색 (지도의 Day 색과 같게)
   highlighted?: boolean; // 지도에서 핀을 눌렀을 때 잠깐 강조
+  weekday?: number; // 이 장소가 있는 Day의 요일 (0=일). 날짜 미정이면 없음
 };
 
 // 일정표의 장소 카드 한 장
-export default function PlaceCard({ place, number, isFirst, isLast, color, highlighted }: PlaceCardProps) {
+export default function PlaceCard({
+  place,
+  number,
+  isFirst,
+  isLast,
+  color,
+  highlighted,
+  weekday,
+}: PlaceCardProps) {
+  // 그날 영업하는지 (영업시간을 알 때만)
+  const status = place.hours && weekday !== undefined ? statusOnWeekday(place.hours, weekday) : null;
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const style = CATEGORY_STYLE[place.category];
@@ -78,6 +90,13 @@ export default function PlaceCard({ place, number, isFirst, isLast, color, highl
           {place.memo && (
             <p className="mt-1 line-clamp-2 text-sm whitespace-pre-line text-ink-muted">
               {place.memo}
+            </p>
+          )}
+          {status && (
+            <p
+              className={`mt-1 text-sm font-semibold ${status.open ? "text-green-700" : "text-red-500"}`}
+            >
+              {status.open ? "🟢" : "🔴"} {status.text}
             </p>
           )}
         </div>

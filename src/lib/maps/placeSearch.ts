@@ -1,7 +1,8 @@
 // 장소 검색 (해외: 구글 Places / 국내: 카카오 키워드 검색)
 // 화면에서는 어느 쪽이든 search → pick 두 단계로 똑같이 써요.
 
-import type { PlaceCategory } from "@/types/trip";
+import type { PlaceCategory, WeeklyHours } from "@/types/trip";
+import { fromGoogleHours } from "@/lib/hours";
 import type { LatLng, MapProvider } from "@/lib/maps/config";
 import { loadGoogleMaps } from "@/lib/maps/loadGoogle";
 import { loadKakaoMaps } from "@/lib/maps/loadKakao";
@@ -17,6 +18,7 @@ export type PickedPlace = {
   lng: number;
   mapUrl: string;
   category: PlaceCategory | null; // 추천 카테고리 (모르면 null)
+  hours?: WeeklyHours; // 정기 영업시간 (구글만, 모르면 없음)
 };
 
 export type PlaceSearcher = {
@@ -77,8 +79,8 @@ async function createGoogleSearcher(center?: LatLng): Promise<PlaceSearcher> {
       const prediction = predictions.get(id);
       if (!prediction) throw new Error("검색 결과를 다시 골라 주세요");
       const place = prediction.toPlace();
-      // 요금이 싼 기본 정보만 요청 (위치·주소·종류)
-      await place.fetchFields({ fields: ["location", "formattedAddress", "types"] });
+      // 위치·주소·종류 + 정기 영업시간 (영업시간은 비싼 등급이라 고를 때 한 번만 요청)
+      await place.fetchFields({ fields: ["location", "formattedAddress", "types", "regularOpeningHours"] });
       session = new AutocompleteSessionToken(); // 한 번 고르면 검색 세션 끝
       const name = prediction.mainText?.text ?? prediction.text.text;
       const location = place.location;
@@ -91,6 +93,7 @@ async function createGoogleSearcher(center?: LatLng): Promise<PlaceSearcher> {
         // 지도 링크는 직접 만들어서 추가 요금 없이
         mapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}&query_place_id=${id}`,
         category: googleCategory(place.types ?? []),
+        hours: fromGoogleHours(place.regularOpeningHours),
       };
     },
   };

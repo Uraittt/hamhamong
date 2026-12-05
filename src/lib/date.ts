@@ -39,6 +39,13 @@ export function todayTripDay(startDate: string, endDate: string, today: string =
   return daysBetween(startDate, today) + 1;
 }
 
+/** Day N이 무슨 요일인지 (0=일 … 6=토) */
+export function dayWeekday(startDate: string, day: number): number {
+  const date = toDate(startDate);
+  date.setDate(date.getDate() + day - 1);
+  return date.getDay();
+}
+
 /** Day N의 날짜: Day 1 = 시작일. "3.2(화)" 형태 */
 export function formatDayDate(startDate: string, day: number): string {
   const date = toDate(startDate);

@@ -21,6 +21,12 @@ export type TripInput = Pick<
   "title" | "city" | "cityId" | "country" | "isDomestic" | "cityCenter" | "startDate" | "endDate"
 >;
 
+/** 영업 시간 한 구간. "HH:mm". 닫는 시간이 여는 시간보다 이르면 다음날까지 영업 (예: 18:00–02:00) */
+export type TimeRange = { open: string; close: string };
+
+/** 요일별 영업시간: [일, 월, 화, 수, 목, 금, 토]. 빈 목록 [] = 그 요일 휴무 */
+export type WeeklyHours = TimeRange[][];
+
 export const PLACE_CATEGORIES = ["관광", "맛집", "카페", "숙소"] as const;
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
@@ -37,12 +43,14 @@ export type Place = {
   mapUrl?: string;
   lat?: number; // 위도 (지도 단계에서 장소 검색으로 채움)
   lng?: number; // 경도
+  hours?: WeeklyHours; // 정기 영업시간 (모르면 없음)
+  hoursSource?: "google" | "manual"; // 구글에서 받아왔는지, 직접 입력했는지
 };
 
 /** 장소 추가·수정 화면에서 사람이 직접 입력하는 부분 */
 export type PlaceInput = Pick<
   Place,
-  "day" | "name" | "category" | "time" | "memo" | "mapUrl" | "lat" | "lng"
+  "day" | "name" | "category" | "time" | "memo" | "mapUrl" | "lat" | "lng" | "hours" | "hoursSource"
 >;
 
 /** 준비물 한 개 (준비물 기능 단계에서 사용) */
