@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { AppData, Place, PlaceInput, Trip, TripInput } from "@/types/trip";
+import type { AppData, ChecklistItem, Place, PlaceInput, Trip, TripInput } from "@/types/trip";
 
 // 브라우저 저장소(localStorage)에 쓰는 이름. 구조가 크게 바뀌면 v2로 올림
 const STORAGE_KEY = "hamhamong:v1";
@@ -185,6 +185,54 @@ export function setDayOrder(ids: string[]) {
     ...data,
     places: data.places.map((p) => (position.has(p.id) ? { ...p, order: position.get(p.id)! } : p)),
   });
+}
+
+// ---------- 준비물 ----------
+
+/** 어떤 여행의 준비물 (순서대로) */
+export function getTripChecklist(data: AppData, tripId: string): ChecklistItem[] {
+  return data.checklist.filter((c) => c.tripId === tripId).sort((a, b) => a.order - b.order);
+}
+
+/** 준비물 여러 개 추가 (맨 뒤에). 이미 같은 이름이 있으면 건너뜀. 추가된 개수를 돌려줌 */
+export function addChecklistItems(tripId: string, texts: string[]): number {
+  const data = readData();
+  const existing = getTripChecklist(data, tripId);
+  const names = new Set(existing.map((c) => c.text.trim()));
+  let order = existing.length === 0 ? 0 : existing[existing.length - 1].order + 1;
+  const added: ChecklistItem[] = [];
+  for (const raw of texts) {
+    const text = raw.trim();
+    if (text === "" || names.has(text)) continue;
+    names.add(text);
+    added.push({ id: newId(), tripId, text, checked: false, order: order++ });
+  }
+  if (added.length > 0) writeData({ ...data, checklist: [...data.checklist, ...added] });
+  return added.length;
+}
+
+/** 챙김 표시 켜기/끄기 */
+export function toggleChecklistItem(id: string) {
+  const data = readData();
+  writeData({
+    ...data,
+    checklist: data.checklist.map((c) => (c.id === id ? { ...c, checked: !c.checked } : c)),
+  });
+}
+
+/** 준비물 이름 고치기 */
+export function renameChecklistItem(id: string, text: string) {
+  const data = readData();
+  writeData({
+    ...data,
+    checklist: data.checklist.map((c) => (c.id === id ? { ...c, text: text.trim() } : c)),
+  });
+}
+
+/** 준비물 삭제 */
+export function deleteChecklistItem(id: string) {
+  const data = readData();
+  writeData({ ...data, checklist: data.checklist.filter((c) => c.id !== id) });
 }
 
 /** 지금 보는 여행 (선택된 게 없거나 지워졌으면 첫 번째 여행) */
