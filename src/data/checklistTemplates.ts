@@ -1,11 +1,8 @@
-// 기본 준비물 목록 (준비물 탭의 [기본 준비물 불러오기]에서 사용)
-// 나중에 "기본 준비물 직접 수정" 기능이 생기면 사용자가 고친 목록이 이 값을 대신해요.
+// 앱이 처음 제공하는 기본 준비물 목록
+// 사용자가 [기본 준비물 편집]에서 고치면 저장소의 checklistTemplate이 이 값을 대신해요.
+// [처음 목록으로 되돌리기]를 누르면 다시 이 값으로 돌아와요.
 
-export type ChecklistTemplate = {
-  common: string[]; // 모든 여행
-  overseas: string[]; // 해외 여행만
-  domestic: string[]; // 국내 여행만
-};
+import type { ChecklistTemplate } from "@/types/trip";
 
 export const DEFAULT_CHECKLIST_TEMPLATE: ChecklistTemplate = {
   overseas: [

@@ -73,6 +73,13 @@ export type Expense = {
   memo?: string;
 };
 
+/** 기본 준비물 목록 ([기본 준비물 불러오기]에 쓰는 틀) */
+export type ChecklistTemplate = {
+  overseas: string[]; // 해외 여행만
+  domestic: string[]; // 국내 여행만
+  common: string[]; // 모든 여행
+};
+
 /** 브라우저(localStorage)에 통째로 저장하는 묶음 */
 export type AppData = {
   version: 1;
@@ -81,4 +88,5 @@ export type AppData = {
   places: Place[];
   checklist: ChecklistItem[];
   expenses: Expense[];
+  checklistTemplate?: ChecklistTemplate; // 사용자가 고친 기본 준비물 (없으면 앱의 기본값)
 };

@@ -5,8 +5,18 @@ import ChecklistItemRow from "@/components/ChecklistItemRow";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import EmptyState from "@/components/EmptyState";
 import PageHeader from "@/components/PageHeader";
-import { DEFAULT_CHECKLIST_TEMPLATE, templateItems } from "@/data/checklistTemplates";
-import { addChecklistItems, getCurrentTrip, getTripChecklist, useAppData } from "@/lib/storage";
+import Link from "next/link";
+import { templateItems } from "@/data/checklistTemplates";
+import {
+  addChecklistItems,
+  getChecklistTemplate,
+  getCurrentTrip,
+  getTripChecklist,
+  useAppData,
+} from "@/lib/storage";
+
+const editLinkClass =
+  "flex h-11 items-center justify-center text-sm font-semibold text-sky-deep active:opacity-70";
 
 // 준비물 탭 전체: 진행 막대 + 추가 칸 + 남은 것 / 챙긴 것
 export default function ChecklistView() {
@@ -36,7 +46,10 @@ export default function ChecklistView() {
   const percent = items.length === 0 ? 0 : Math.round((packed.length / items.length) * 100);
 
   const domestic = trip.isDomestic ?? trip.country === "대한민국";
-  const template = templateItems(DEFAULT_CHECKLIST_TEMPLATE, domestic);
+  // 사용자가 고친 기본 준비물 (없으면 앱 기본값)
+  const template = templateItems(getChecklistTemplate(data), domestic);
+  const names = new Set(items.map((c) => c.text.trim()));
+  const missing = template.filter((t) => !names.has(t.trim()));
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,11 +114,15 @@ export default function ChecklistView() {
           >
             <button
               type="button"
+              disabled={template.length === 0}
               onClick={() => addChecklistItems(trip.id, template)}
-              className="h-12 w-full rounded-2xl border-2 border-sky-deep text-base font-semibold text-sky-deep active:bg-sky-soft"
+              className="h-12 w-full rounded-2xl border-2 border-sky-deep text-base font-semibold text-sky-deep active:bg-sky-soft disabled:opacity-40"
             >
               기본 준비물 불러오기 ({template.length}개)
             </button>
+            <Link href="/checklist/template" className={`${editLinkClass} mt-2`}>
+              기본 준비물 편집 ›
+            </Link>
           </EmptyState>
         ) : (
           <>
@@ -129,6 +146,22 @@ export default function ChecklistView() {
                 </ul>
               </section>
             )}
+
+            {/* 목록이 있어도 기본 준비물을 이어서 쓸 수 있게 */}
+            <div className="flex flex-col items-center gap-1 pt-2">
+              {missing.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => addChecklistItems(trip.id, missing)}
+                  className="h-11 rounded-full border border-line bg-white px-4 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+                >
+                  + 기본 준비물에서 빠진 것 추가 ({missing.length}개)
+                </button>
+              )}
+              <Link href="/checklist/template" className={editLinkClass}>
+                기본 준비물 편집 ›
+              </Link>
+            </div>
           </>
         )}
       </main>

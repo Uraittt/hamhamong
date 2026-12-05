@@ -1,7 +1,16 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { AppData, ChecklistItem, Place, PlaceInput, Trip, TripInput } from "@/types/trip";
+import type {
+  AppData,
+  ChecklistItem,
+  ChecklistTemplate,
+  Place,
+  PlaceInput,
+  Trip,
+  TripInput,
+} from "@/types/trip";
+import { DEFAULT_CHECKLIST_TEMPLATE } from "@/data/checklistTemplates";
 
 // 브라우저 저장소(localStorage)에 쓰는 이름. 구조가 크게 바뀌면 v2로 올림
 const STORAGE_KEY = "hamhamong:v1";
@@ -233,6 +242,24 @@ export function renameChecklistItem(id: string, text: string) {
 export function deleteChecklistItem(id: string) {
   const data = readData();
   writeData({ ...data, checklist: data.checklist.filter((c) => c.id !== id) });
+}
+
+// ---------- 기본 준비물 ----------
+
+/** 지금 쓰는 기본 준비물 (고친 적이 없으면 앱의 기본값) */
+export function getChecklistTemplate(data: AppData): ChecklistTemplate {
+  return data.checklistTemplate ?? DEFAULT_CHECKLIST_TEMPLATE;
+}
+
+/** 기본 준비물 저장 */
+export function saveChecklistTemplate(template: ChecklistTemplate) {
+  writeData({ ...readData(), checklistTemplate: template });
+}
+
+/** 처음 목록으로 되돌리기 (고친 목록을 지움) */
+export function resetChecklistTemplate() {
+  const data = readData();
+  writeData({ ...data, checklistTemplate: undefined });
 }
 
 /** 지금 보는 여행 (선택된 게 없거나 지워졌으면 첫 번째 여행) */
