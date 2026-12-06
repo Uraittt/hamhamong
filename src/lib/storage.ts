@@ -5,6 +5,9 @@ import type {
   AppData,
   ChecklistItem,
   ChecklistTemplate,
+  ExchangeRate,
+  Expense,
+  ExpenseInput,
   Place,
   PlaceInput,
   Trip,
@@ -242,6 +245,58 @@ export function renameChecklistItem(id: string, text: string) {
 export function deleteChecklistItem(id: string) {
   const data = readData();
   writeData({ ...data, checklist: data.checklist.filter((c) => c.id !== id) });
+}
+
+// ---------- 가계부 ----------
+
+/** 어떤 여행의 지출 (날짜 → 넣은 순서) */
+export function getTripExpenses(data: AppData, tripId: string): Expense[] {
+  return data.expenses
+    .filter((e) => e.tripId === tripId)
+    .sort((a, b) => a.day - b.day || a.order - b.order);
+}
+
+function nextExpenseOrder(data: AppData, tripId: string, day: number): number {
+  const same = data.expenses.filter((e) => e.tripId === tripId && e.day === day);
+  return same.length === 0 ? 0 : Math.max(...same.map((e) => e.order)) + 1;
+}
+
+/** 지출 추가 (그날 맨 뒤에) */
+export function addExpense(tripId: string, input: ExpenseInput): Expense {
+  const data = readData();
+  const expense: Expense = { id: newId(), tripId, order: nextExpenseOrder(data, tripId, input.day), ...input };
+  writeData({ ...data, expenses: [...data.expenses, expense] });
+  return expense;
+}
+
+/** 지출 수정 (날짜를 바꾸면 새 날의 맨 뒤로) */
+export function updateExpense(id: string, input: ExpenseInput) {
+  const data = readData();
+  writeData({
+    ...data,
+    expenses: data.expenses.map((e) => {
+      if (e.id !== id) return e;
+      const order = e.day === input.day ? e.order : nextExpenseOrder(data, e.tripId, input.day);
+      return { ...e, ...input, order };
+    }),
+  });
+}
+
+/** 지출 삭제 */
+export function deleteExpense(id: string) {
+  const data = readData();
+  writeData({ ...data, expenses: data.expenses.filter((e) => e.id !== id) });
+}
+
+/** 여행에 환율 저장 (그 통화 지출의 원화 금액이 모두 다시 계산됨) */
+export function setExchangeRate(tripId: string, currency: string, rate: ExchangeRate) {
+  const data = readData();
+  writeData({
+    ...data,
+    trips: data.trips.map((t) =>
+      t.id === tripId ? { ...t, exchangeRates: { ...t.exchangeRates, [currency]: rate } } : t,
+    ),
+  });
 }
 
 // ---------- 기본 준비물 ----------

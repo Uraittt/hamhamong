@@ -11,8 +11,16 @@ export type Trip = {
   cityCenter?: { lat: number; lng: number }; // 도시 중심 좌표 (목록에서 고른 경우만)
   startDate: string; // 시작일 "YYYY-MM-DD"
   endDate: string; // 종료일 "YYYY-MM-DD"
+  exchangeRates?: Record<string, ExchangeRate>; // 가계부 환율 (통화 코드별)
   createdAt: string; // 만든 시각 (자동)
   updatedAt: string; // 마지막 수정 시각 (자동)
+};
+
+/** 외화 1단위가 몇 원인지 (예: JPY → 9.03) */
+export type ExchangeRate = {
+  krw: number;
+  date: string; // 기준 날짜 "YYYY-MM-DD"
+  source: "auto" | "manual"; // 자동으로 받았는지, 직접 넣었는지
 };
 
 /** 여행 만들기·수정 화면에서 사람이 직접 입력하는 부분 */
@@ -63,15 +71,28 @@ export type ChecklistItem = {
 };
 
 /** 지출 한 건 (가계부 기능 단계에서 사용) */
+export const PEOPLE = ["나", "하영"] as const;
+export type Person = (typeof PEOPLE)[number];
+
+export const EXPENSE_CATEGORIES = ["식비", "교통", "숙소", "쇼핑", "관광", "기타"] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
 export type Expense = {
   id: string;
   tripId: string;
-  title: string;
-  amount: number;
-  paidBy: "나" | "하영" | "같이";
-  date?: string;
+  title: string; // 항목 이름
+  amount: number; // 실제 쓴 금액 (그 통화 기준)
+  currency: string; // 통화 코드 (KRW, JPY …)
+  category: ExpenseCategory;
+  paidBy: Person; // 낸 사람
+  splitWith: "둘이" | Person; // 누구 몫: 둘이 반반 / 나만 / 하영만
+  day: number; // 0 = 여행 전, 1 = Day 1 …
+  order: number; // 같은 날 안에서 넣은 순서
   memo?: string;
 };
+
+/** 지출 추가·수정 화면에서 입력하는 부분 */
+export type ExpenseInput = Omit<Expense, "id" | "tripId" | "order">;
 
 /** 기본 준비물 목록 ([기본 준비물 불러오기]에 쓰는 틀) */
 export type ChecklistTemplate = {
