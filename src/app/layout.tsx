@@ -6,6 +6,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "햄하몽",
   description: "둘이 함께 짜는 여행 계획",
+  // 아이폰에서 홈 화면에 추가했을 때: 주소창 없이 앱처럼 열고, 아이콘 밑 이름은 "햄하몽"
+  appleWebApp: {
+    capable: true,
+    title: "햄하몽",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {

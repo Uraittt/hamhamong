@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fa9f5"/><stop offset="1" stop-color="#1877c0"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <!-- cloud -->
+  <g fill="#ffffff" opacity="0.95">
+    <circle cx="196" cy="330" r="62"/><circle cx="268" cy="300" r="78"/><circle cx="336" cy="338" r="54"/>
+    <rect x="134" y="330" width="256" height="62" rx="31"/>
+  </g>
+  <!-- plane -->
+  <g transform="translate(300 168) rotate(-35)" fill="#ffffff">
+    <path d="M-92 -9 L60 -9 Q92 -9 92 0 Q92 9 60 9 L-92 9 Q-100 0 -92 -9Z"/>
+    <path d="M10 -8 L-34 -78 L-12 -78 L44 -8Z"/>
+    <path d="M10 8 L-34 78 L-12 78 L44 8Z"/>
+    <path d="M-70 -6 L-92 -36 L-78 -36 L-50 -6Z"/>
+    <path d="M-70 6 L-92 36 L-78 36 L-50 6Z"/>
+  </g>
+</svg>
