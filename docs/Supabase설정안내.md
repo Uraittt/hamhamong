@@ -26,7 +26,7 @@
 
 > ⚠️ **제목·본문이 수정되지 않을 때**: 2026년 6월 3일 이후 만든 **무료 프로젝트**는 Supabase 기본 메일 발송을 쓰는 동안 템플릿을 고칠 수 없어요([공지](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)).
 > 1. 먼저 **Magic link or OTP** 템플릿 본문에 `{{ .Token }}`이 이미 들어 있는지 보세요. 들어 있으면 고치지 않아도 코드 로그인이 돼요. 이 경우 1~4번은 건너뛰고 5번만 확인하세요.
-> 2. 없으면 3-1 "내 메일 계정으로 보내기(SMTP)"를 먼저 하세요. 연결하면 템플릿을 고칠 수 있고, 시간당 2통 제한도 풀려요.
+> 2. 없으면 3-1 "내 메일 계정으로 보내기(SMTP)"를 먼저 하세요. 연결하면 템플릿을 고칠 수 있고, 메일 한도도 시간당 2통에서 30통으로 늘어나요.
 
 1. **Authentication** → **Emails**(Email Templates) → **Magic link or OTP** 템플릿
 2. 제목(Subject): `햄하몽 로그인 코드`
