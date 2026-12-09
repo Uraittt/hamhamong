@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
-import BottomTabBar from "@/components/BottomTabBar";
+import AuthGate from "@/components/AuthGate";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,12 +26,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="ko" className="h-full antialiased">
       <body className="min-h-full">
         {/* 넓은 화면(PC)에서도 폰 너비로 가운데 정렬 */}
+        {/* 로그인 안 했으면 로그인 화면, 했으면 원래 화면 + 하단 탭 (AuthGate가 결정) */}
         <div className="mx-auto min-h-dvh max-w-[480px] bg-cloud pb-[calc(64px+env(safe-area-inset-bottom))]">
-          {children}
+          <AuthGate>{children}</AuthGate>
         </div>
-        <Suspense>
-          <BottomTabBar />
-        </Suspense>
       </body>
     </html>
   );
