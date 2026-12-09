@@ -24,6 +24,10 @@
 
 햄하몽은 메일 속 링크 대신 **코드**를 앱에 입력해서 로그인해요. Supabase 기본 메일에는 링크만 있어서 바꿔 줘야 해요.
 
+> ⚠️ **제목·본문이 수정되지 않을 때**: 2026년 6월 3일 이후 만든 **무료 프로젝트**는 Supabase 기본 메일 발송을 쓰는 동안 템플릿을 고칠 수 없어요([공지](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)).
+> 1. 먼저 **Magic link or OTP** 템플릿 본문에 `{{ .Token }}`이 이미 들어 있는지 보세요. 들어 있으면 고치지 않아도 코드 로그인이 돼요. 이 경우 1~4번은 건너뛰고 5번만 확인하세요.
+> 2. 없으면 3-1 "내 메일 계정으로 보내기(SMTP)"를 먼저 하세요. 연결하면 템플릿을 고칠 수 있고, 시간당 2통 제한도 풀려요.
+
 1. **Authentication** → **Emails**(Email Templates) → **Magic link or OTP** 템플릿
 2. 제목(Subject): `햄하몽 로그인 코드`
 3. 본문(Body)을 아래로 바꾸고 저장
@@ -37,6 +41,21 @@
 
 4. 같은 내용을 **Confirm sign up** 템플릿에도 넣어 주세요. (메일 확인 기능이 켜져 있으면 처음 가입하는 사람에게는 이 템플릿이 가요)
 5. **Authentication** → **Sign In / Providers** → **Email**에서 **Email OTP Length**가 `6`인지 확인. (프로젝트에 따라 8로 되어 있는 경우가 있어요)
+
+### 3-1. 내 메일 계정으로 보내기 (SMTP, 템플릿이 안 고쳐질 때만)
+
+Gmail 계정으로 보내는 방법이에요. 무료이고 도메인이 없어도 돼요.
+
+1. Google 계정([myaccount.google.com](https://myaccount.google.com))에서 **2단계 인증** 켜기
+2. 같은 곳에서 **앱 비밀번호** 만들기 (이름: `supabase`) → 16자리 비밀번호 복사. Gmail 비밀번호 대신 이걸 써요.
+3. Supabase → **Authentication** → **Emails** → **SMTP Settings** → **Enable Custom SMTP** 켜기
+   - Sender email: 내 Gmail 주소 · Sender name: `햄하몽`
+   - Host: `smtp.gmail.com` · Port: `465` (안 되면 `587`)
+   - Username: 내 Gmail 주소 · Password: 2번의 앱 비밀번호
+4. 저장한 뒤 위 3번(템플릿 고치기)을 다시 하기
+
+- 앱 비밀번호는 git이나 앱 코드에 넣지 마세요. Supabase 설정 화면에만 넣어요.
+- 참고: [Supabase SMTP 안내](https://supabase.com/docs/guides/auth/auth-smtp)
 
 ## 4. 접속 주소(URL) 설정
 
