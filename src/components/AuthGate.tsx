@@ -6,7 +6,9 @@ import BottomTabBar from "@/components/BottomTabBar";
 import LoginScreen from "@/components/auth/LoginScreen";
 import NameScreen from "@/components/auth/NameScreen";
 import AuthMessage from "@/components/auth/AuthMessage";
+import SaveErrorToast from "@/components/SaveErrorToast";
 import { AuthContext, fetchDisplayName } from "@/lib/auth";
+import { loadAppData, refreshAppData, resetAppData } from "@/lib/storage";
 import { getSupabase } from "@/lib/supabase";
 
 // 불러온 프로필(화면 이름). 아직 못 불러왔으면 null
@@ -52,6 +54,37 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     };
   }, [userId, retry]);
 
+  // 로그인한 사람의 여행·일정·준비물·가계부 불러오기 (로그아웃하면 비우기)
+  const [dataStatus, setDataStatus] = useState<{ userId: string; ok: boolean } | null>(null);
+  const [dataRetry, setDataRetry] = useState(0);
+  useEffect(() => {
+    if (!userId) {
+      resetAppData();
+      return;
+    }
+    let cancelled = false;
+    loadAppData(userId)
+      .then(() => {
+        if (!cancelled) setDataStatus({ userId, ok: true });
+      })
+      .catch(() => {
+        if (!cancelled) setDataStatus({ userId, ok: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, dataRetry]);
+
+  // 다른 앱에 갔다가 돌아오면, 다른 기기(하영 님 폰 등)에서 고친 내용을 받아오기
+  useEffect(() => {
+    if (!userId) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshAppData();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [userId]);
+
   if (!supabase) {
     return (
       <AuthMessage
@@ -92,9 +125,27 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (!dataStatus || dataStatus.userId !== session.user.id) {
+    return <AuthMessage title="여행을 불러오는 중…" />;
+  }
+  if (!dataStatus.ok) {
+    return (
+      <AuthMessage
+        title="여행을 불러오지 못했어요"
+        description="인터넷 연결을 확인한 뒤 다시 시도해 주세요."
+        actionLabel="다시 시도"
+        onAction={() => {
+          setDataStatus(null);
+          setDataRetry((n) => n + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <AuthContext.Provider value={{ user: session.user, displayName: profile.displayName }}>
       {children}
+      <SaveErrorToast />
       <Suspense>
         <BottomTabBar />
       </Suspense>

@@ -1,0 +1,207 @@
+// 앱 모양(camelCase) ↔ Supabase 표 모양(snake_case) 바꾸기
+// 이름 짝은 docs/데이터구조.md "앱 이름 ↔ DB 이름" 표와 같아요.
+
+import type {
+  ChecklistItem,
+  ChecklistTemplate,
+  ExchangeRate,
+  Expense,
+  ExpenseCategory,
+  Person,
+  Place,
+  PlaceCategory,
+  Trip,
+  WeeklyHours,
+} from "@/types/trip";
+
+// DB에서 빈 칸은 null로 와요. 앱은 "없음"을 undefined로 쓰니 바꿔 줘요
+const opt = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+// 반대로 저장할 때는 undefined를 null로 보내야 예전 값이 지워져요
+const nul = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
+
+// ---------- 여행 ----------
+
+export type TripRow = {
+  id: string;
+  title: string;
+  city: string;
+  city_id: string | null;
+  country: string | null;
+  is_domestic: boolean | null;
+  city_center: { lat: number; lng: number } | null;
+  start_date: string;
+  end_date: string;
+  exchange_rates: Record<string, ExchangeRate> | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export function tripFromRow(r: TripRow): Trip {
+  const rates = r.exchange_rates ?? {};
+  return {
+    id: r.id,
+    title: r.title,
+    city: r.city,
+    cityId: opt(r.city_id),
+    country: opt(r.country),
+    isDomestic: opt(r.is_domestic),
+    cityCenter: opt(r.city_center),
+    startDate: r.start_date,
+    endDate: r.end_date,
+    exchangeRates: Object.keys(rates).length > 0 ? rates : undefined,
+    createdBy: opt(r.created_by),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/** 여행 저장용 칸 (id·만든 사람·시각은 DB가 채우거나 따로 보냄) */
+export function tripToRow(t: Trip) {
+  return {
+    title: t.title,
+    city: t.city,
+    city_id: nul(t.cityId),
+    country: nul(t.country),
+    is_domestic: nul(t.isDomestic),
+    city_center: nul(t.cityCenter),
+    start_date: t.startDate,
+    end_date: t.endDate,
+    exchange_rates: t.exchangeRates ?? {},
+  };
+}
+
+// ---------- 장소 ----------
+
+export type PlaceRow = {
+  id: string;
+  trip_id: string;
+  day: number;
+  sort_order: number;
+  name: string;
+  category: PlaceCategory;
+  time: string | null;
+  memo: string | null;
+  map_url: string | null;
+  lat: number | null;
+  lng: number | null;
+  hours: WeeklyHours | null;
+  hours_source: "google" | "manual" | null;
+};
+
+export function placeFromRow(r: PlaceRow): Place {
+  return {
+    id: r.id,
+    tripId: r.trip_id,
+    day: r.day,
+    order: r.sort_order,
+    name: r.name,
+    category: r.category,
+    time: opt(r.time),
+    memo: opt(r.memo),
+    mapUrl: opt(r.map_url),
+    lat: opt(r.lat),
+    lng: opt(r.lng),
+    hours: opt(r.hours),
+    hoursSource: opt(r.hours_source),
+  };
+}
+
+export function placeToRow(p: Place): PlaceRow {
+  return {
+    id: p.id,
+    trip_id: p.tripId,
+    day: p.day,
+    sort_order: p.order,
+    name: p.name,
+    category: p.category,
+    time: nul(p.time),
+    memo: nul(p.memo),
+    map_url: nul(p.mapUrl),
+    lat: nul(p.lat),
+    lng: nul(p.lng),
+    hours: nul(p.hours),
+    hours_source: nul(p.hoursSource),
+  };
+}
+
+// ---------- 준비물 ----------
+
+export type ChecklistRow = {
+  id: string;
+  trip_id: string;
+  text: string;
+  checked: boolean;
+  sort_order: number;
+};
+
+export function checklistFromRow(r: ChecklistRow): ChecklistItem {
+  return { id: r.id, tripId: r.trip_id, text: r.text, checked: r.checked, order: r.sort_order };
+}
+
+export function checklistToRow(c: ChecklistItem): ChecklistRow {
+  return { id: c.id, trip_id: c.tripId, text: c.text, checked: c.checked, sort_order: c.order };
+}
+
+// ---------- 지출 ----------
+// "나"는 DB에 내 계정 id로 저장해요 (하영 님 폰에서는 하영 님이 "나"로 보이게 하려고).
+// 아직 함께하기 전인 "하영"은 이름 그대로 두고, 5번(함께하기)에서 하영 님 id로 바꿔요.
+
+export type ExpenseRow = {
+  id: string;
+  trip_id: string;
+  title: string;
+  amount: number | string;
+  currency: string;
+  category: ExpenseCategory;
+  paid_by: string;
+  split_with: string;
+  day: number;
+  sort_order: number;
+  memo: string | null;
+};
+
+const personToDb = (p: Person, myId: string) => (p === "나" ? myId : p);
+// 내 id면 "나", 그 밖(이름 "하영" 또는 아직 모르는 사람)은 "하영"
+const personFromDb = (v: string, myId: string): Person => (v === myId ? "나" : "하영");
+
+export function expenseFromRow(r: ExpenseRow, myId: string): Expense {
+  return {
+    id: r.id,
+    tripId: r.trip_id,
+    title: r.title,
+    amount: Number(r.amount),
+    currency: r.currency,
+    category: r.category,
+    paidBy: personFromDb(r.paid_by, myId),
+    splitWith: r.split_with === "both" ? "둘이" : personFromDb(r.split_with, myId),
+    day: r.day,
+    order: r.sort_order,
+    memo: opt(r.memo),
+  };
+}
+
+export function expenseToRow(e: Expense, myId: string): ExpenseRow {
+  return {
+    id: e.id,
+    trip_id: e.tripId,
+    title: e.title,
+    amount: e.amount,
+    currency: e.currency,
+    category: e.category,
+    paid_by: personToDb(e.paidBy, myId),
+    split_with: e.splitWith === "둘이" ? "both" : personToDb(e.splitWith, myId),
+    day: e.day,
+    sort_order: e.order,
+    memo: nul(e.memo),
+  };
+}
+
+// ---------- 기본 준비물 (profiles.checklist_template) ----------
+
+export function templateFromDb(v: unknown): ChecklistTemplate | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const t = v as Partial<ChecklistTemplate>;
+  if (!Array.isArray(t.overseas) || !Array.isArray(t.domestic) || !Array.isArray(t.common)) return undefined;
+  return { overseas: t.overseas, domestic: t.domestic, common: t.common };
+}

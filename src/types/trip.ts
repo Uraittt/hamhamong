@@ -12,6 +12,7 @@ export type Trip = {
   startDate: string; // 시작일 "YYYY-MM-DD"
   endDate: string; // 종료일 "YYYY-MM-DD"
   exchangeRates?: Record<string, ExchangeRate>; // 가계부 환율 (통화 코드별)
+  createdBy?: string; // 만든 사람 계정 id (여행 지우기는 만든 사람만 가능)
   createdAt: string; // 만든 시각 (자동)
   updatedAt: string; // 마지막 수정 시각 (자동)
 };
