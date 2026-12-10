@@ -60,7 +60,8 @@ export default function ExpenseEditor({ expenseId }: { expenseId?: string }) {
   if (expense) {
     return (
       <ExpenseForm
-        key={JSON.stringify(expense)}
+        // 고치는 동안 다른 사람이 같은 지출을 고쳐도 내가 입력하던 내용은 그대로
+        key={expense.id}
         trip={trip}
         dayOptions={dayOptions(trip, expense.day)}
         initial={expense}
@@ -87,8 +88,8 @@ export default function ExpenseEditor({ expenseId }: { expenseId?: string }) {
 
   return (
     <ExpenseForm
-      // 지출을 하나 추가할 때마다 빈 양식으로 새로 시작
-      key={`${trip.id}-${day}-${data.expenses.length}`}
+      // 여행·날짜가 바뀌면 빈 양식으로 새로 시작 (다른 사람이 지출을 추가해도 입력 중인 내용은 그대로)
+      key={`${trip.id}-${day}`}
       trip={trip}
       dayOptions={dayOptions(trip)}
       initial={{ day }}

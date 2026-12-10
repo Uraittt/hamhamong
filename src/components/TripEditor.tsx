@@ -41,8 +41,8 @@ export default function TripEditor({ tripId }: { tripId?: string }) {
 
   return (
     <TripForm
-      // 여행 정보가 바뀌면(수정 저장 등) 양식을 새로 그려서 최신 값으로 시작
-      key={`${trip.id}-${trip.updatedAt}`}
+      // 고치는 동안 다른 사람이 여행 정보를 고쳐도 내가 입력하던 내용은 그대로
+      key={trip.id}
       initial={{
         title: trip.title,
         city: trip.city,

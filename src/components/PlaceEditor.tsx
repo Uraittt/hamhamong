@@ -57,8 +57,8 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
   if (place) {
     return (
       <PlaceForm
-        // 장소 정보가 바뀌면 양식을 새로 그려서 최신 값으로 시작
-        key={JSON.stringify(place)}
+        // 고치는 동안 다른 사람이 같은 장소를 고쳐도 내가 입력하던 내용은 그대로 (저장하면 내 것이 남음)
+        key={place.id}
         dayOptions={dayOptions}
         searchProvider={searchProvider}
         searchCenter={searchCenter}
@@ -78,8 +78,8 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
 
   return (
     <PlaceForm
-      // 장소를 하나 추가할 때마다(개수가 바뀌면) 빈 양식으로 새로 시작
-      key={`${trip.id}-${day}-${data.places.length}`}
+      // 여행·날짜가 바뀌면 빈 양식으로 새로 시작 (다른 사람이 장소를 추가해도 입력 중인 내용은 그대로)
+      key={`${trip.id}-${day}`}
       dayOptions={dayOptions}
       searchProvider={searchProvider}
       searchCenter={searchCenter}
