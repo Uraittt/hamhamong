@@ -7,10 +7,10 @@ import type {
   ExchangeRate,
   Expense,
   ExpenseCategory,
-  Person,
   Place,
   PlaceCategory,
   Trip,
+  TripMember,
   WeeklyHours,
 } from "@/types/trip";
 
@@ -144,8 +144,9 @@ export function checklistToRow(c: ChecklistItem): ChecklistRow {
 }
 
 // ---------- 지출 ----------
-// "나"는 DB에 내 계정 id로 저장해요 (하영 님 폰에서는 하영 님이 "나"로 보이게 하려고).
-// 아직 함께하기 전인 "하영"은 이름 그대로 두고, 5번(함께하기)에서 하영 님 id로 바꿔요.
+// 사람은 DB와 앱 모두 계정 id로 적어요 (하영 님 폰에서는 하영 님이 "나"로 보여요).
+// 아직 아무도 안 들어온 여행에서는 이름 "하영"이 남아 있을 수 있고,
+// 처음 들어온 사람의 계정 id로 DB가 바꿔 줘요 (supabase/migrations/05_함께하기.sql).
 
 export type ExpenseRow = {
   id: string;
@@ -155,17 +156,25 @@ export type ExpenseRow = {
   currency: string;
   category: ExpenseCategory;
   paid_by: string;
-  split_with: string;
+  split_among: string[] | null;
+  split_with: string | null; // 예전 방식 (0.8까지). 새로 저장할 때도 예전 앱이 읽을 수 있게 채워 둠
   day: number;
   sort_order: number;
   memo: string | null;
 };
 
-const personToDb = (p: Person, myId: string) => (p === "나" ? myId : p);
-// 내 id면 "나", 그 밖(이름 "하영" 또는 아직 모르는 사람)은 "하영"
-const personFromDb = (v: string, myId: string): Person => (v === myId ? "나" : "하영");
-
-export function expenseFromRow(r: ExpenseRow, myId: string): Expense {
+/**
+ * DB 한 줄 → 앱의 지출.
+ * memberIds: 그 여행 멤버 계정 id (가입 순). split_among이 비어 있는 예전 줄을 풀 때 써요
+ */
+export function expenseFromRow(r: ExpenseRow, memberIds: string[]): Expense {
+  let splitAmong = r.split_among ?? [];
+  if (splitAmong.length === 0) {
+    // 예전 앱이 저장한 줄: 'both'면 멤버 전원(혼자인 여행이면 + "하영"), 아니면 그 한 사람
+    if (r.split_with === "both") splitAmong = memberIds.length <= 1 ? [...memberIds, "하영"] : memberIds;
+    else if (r.split_with) splitAmong = [r.split_with];
+    else splitAmong = [r.paid_by];
+  }
   return {
     id: r.id,
     tripId: r.trip_id,
@@ -173,15 +182,15 @@ export function expenseFromRow(r: ExpenseRow, myId: string): Expense {
     amount: Number(r.amount),
     currency: r.currency,
     category: r.category,
-    paidBy: personFromDb(r.paid_by, myId),
-    splitWith: r.split_with === "both" ? "둘이" : personFromDb(r.split_with, myId),
+    paidBy: r.paid_by,
+    splitAmong,
     day: r.day,
     order: r.sort_order,
     memo: opt(r.memo),
   };
 }
 
-export function expenseToRow(e: Expense, myId: string): ExpenseRow {
+export function expenseToRow(e: Expense): ExpenseRow {
   return {
     id: e.id,
     trip_id: e.tripId,
@@ -189,11 +198,32 @@ export function expenseToRow(e: Expense, myId: string): ExpenseRow {
     amount: e.amount,
     currency: e.currency,
     category: e.category,
-    paid_by: personToDb(e.paidBy, myId),
-    split_with: e.splitWith === "둘이" ? "both" : personToDb(e.splitWith, myId),
+    paid_by: e.paidBy,
+    split_among: e.splitAmong,
+    // 예전 앱용: 한 사람 몫이면 그 사람, 여러 명이면 'both'
+    split_with: e.splitAmong.length === 1 ? e.splitAmong[0] : "both",
     day: e.day,
     sort_order: e.order,
     memo: nul(e.memo),
+  };
+}
+
+// ---------- 멤버 ----------
+
+export type MemberRow = {
+  trip_id: string;
+  user_id: string;
+  role: "owner" | "member";
+  joined_at: string;
+};
+
+export function memberFromRow(r: MemberRow, names: Map<string, string>): TripMember {
+  return {
+    tripId: r.trip_id,
+    userId: r.user_id,
+    role: r.role,
+    displayName: names.get(r.user_id) ?? "",
+    joinedAt: r.joined_at,
   };
 }
 

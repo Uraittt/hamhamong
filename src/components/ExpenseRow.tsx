@@ -9,15 +9,17 @@ import { deleteExpense } from "@/lib/storage";
 import { formatMoney, toKrw } from "@/lib/money";
 import { useLongPress } from "@/lib/useLongPress";
 
-const SPLIT_SHORT = { 둘이: "같이", 나: "나만", 하영: "하영만" } as const;
-
 // 가계부 지출 한 줄: 탭하면 수정, ⋮/길게 누르기로 메뉴
 export default function ExpenseRow({
   expense,
   rates,
+  payerLabel,
+  splitLabel,
 }: {
   expense: Expense;
   rates: Record<string, ExchangeRate> | undefined;
+  payerLabel: string; // 낸 사람 이름 (예: 나, 하영)
+  splitLabel: string; // 누구 몫 짧게 (예: 모두, 나만, 3명)
 }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,7 +43,7 @@ export default function ExpenseRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base font-semibold">{expense.title}</span>
           <span className="block text-xs text-ink-muted">
-            {expense.paidBy} 결제 · {SPLIT_SHORT[expense.splitWith]}
+            {payerLabel} 결제 · {splitLabel}
             {expense.memo ? ` · ${expense.memo}` : ""}
           </span>
         </span>

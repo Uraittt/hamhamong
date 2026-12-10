@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Trip } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { deleteTrip, setCurrentTrip } from "@/lib/storage";
+import { deleteTrip, leaveTrip, setCurrentTrip, useAppData } from "@/lib/storage";
+import { getTripMembers, isTripOwner, memberNames } from "@/lib/people";
 import { useLongPress } from "@/lib/useLongPress";
 import { formatDateRange, formatDuration, getTripStatus } from "@/lib/date";
 
@@ -19,6 +20,10 @@ export default function TripCard({ trip }: { trip: Trip }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const status = getTripStatus(trip.startDate, trip.endDate);
+  const data = useAppData();
+  const shared = data ? getTripMembers(data, trip.id).length > 1 : false;
+  // 예전 여행(만든 사람 기록 없음)은 지우기를 그대로 보여주고, 서버가 막으면 안내해요
+  const owner = data ? isTripOwner(data, trip.id) || !trip.createdBy : true;
 
   // 탭: 이 여행을 "지금 보는 여행"으로 정하고 일정 탭으로 / 길게 누르기: 메뉴
   const press = useLongPress(
@@ -34,6 +39,13 @@ export default function TripCard({ trip }: { trip: Trip }) {
       `'${trip.title}' 여행을 삭제할까요?\n이 여행의 일정·준비물·가계부도 함께 지워져요.`,
     );
     if (ok) deleteTrip(trip.id);
+  };
+
+  const handleLeave = () => {
+    const ok = window.confirm(
+      `'${trip.title}' 여행에서 나갈까요?\n이 폰에서 여행이 사라져요. 다시 들어오려면 새 초대 링크가 필요해요.`,
+    );
+    if (ok) leaveTrip(trip.id);
   };
 
   return (
@@ -56,6 +68,12 @@ export default function TripCard({ trip }: { trip: Trip }) {
           {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
           {formatDuration(trip.startDate, trip.endDate)}
         </p>
+        {shared && data && (
+          <p className="mt-2 truncate text-sm text-ink-muted">
+            <span aria-hidden>👥 </span>
+            {memberNames(data, trip.id)}
+          </p>
+        )}
       </button>
 
       <CardMenu
@@ -63,8 +81,11 @@ export default function TripCard({ trip }: { trip: Trip }) {
         onOpenChange={setMenuOpen}
         label={`${trip.title} 설정`}
         items={[
+          { label: "함께하기", href: `/trips/${trip.id}/members` },
           { label: "수정", href: `/trips/${trip.id}/edit` },
-          { label: "삭제", danger: true, onSelect: handleDelete },
+          owner
+            ? { label: "삭제", danger: true, onSelect: handleDelete }
+            : { label: "여행에서 나가기", danger: true, onSelect: handleLeave },
         ]}
       />
     </li>

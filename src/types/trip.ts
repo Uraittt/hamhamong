@@ -71,10 +71,16 @@ export type ChecklistItem = {
   order: number;
 };
 
-/** 지출 한 건 (가계부 기능 단계에서 사용) */
-export const PEOPLE = ["나", "하영"] as const;
-export type Person = (typeof PEOPLE)[number];
+/** 여행을 함께하는 사람 한 명 (trip_members + profiles 이름) */
+export type TripMember = {
+  tripId: string;
+  userId: string; // 계정 id
+  role: "owner" | "member"; // owner = 여행을 만든 사람
+  displayName: string; // 화면 이름. 못 불러왔으면 ""
+  joinedAt: string;
+};
 
+/** 지출 한 건 */
 export const EXPENSE_CATEGORIES = ["식비", "교통", "숙소", "쇼핑", "관광", "기타"] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
@@ -85,8 +91,8 @@ export type Expense = {
   amount: number; // 실제 쓴 금액 (그 통화 기준)
   currency: string; // 통화 코드 (KRW, JPY …)
   category: ExpenseCategory;
-  paidBy: Person; // 낸 사람
-  splitWith: "둘이" | Person; // 누구 몫: 둘이 반반 / 나만 / 하영만
+  paidBy: string; // 낸 사람: 계정 id (아직 아무도 안 들어온 여행에선 이름 "하영"일 수 있음)
+  splitAmong: string[]; // 몫을 나눌 사람들 (paidBy와 같은 방식). 이 사람들끼리 1/N
   day: number; // 0 = 여행 전, 1 = Day 1 …
   order: number; // 같은 날 안에서 넣은 순서
   memo?: string;
@@ -102,13 +108,15 @@ export type ChecklistTemplate = {
   common: string[]; // 모든 여행
 };
 
-/** 브라우저(localStorage)에 통째로 저장하는 묶음 */
+/** 앱이 들고 있는 데이터 묶음 (로그인하면 Supabase에서 불러옴) */
 export type AppData = {
   version: 1;
+  me: string; // 지금 로그인한 사람의 계정 id
   currentTripId: string | null; // 일정·준비물·가계부 탭이 보여줄 여행
   trips: Trip[];
   places: Place[];
   checklist: ChecklistItem[];
   expenses: Expense[];
+  members: TripMember[]; // 내 여행들의 멤버 명단
   checklistTemplate?: ChecklistTemplate; // 사용자가 고친 기본 준비물 (없으면 앱의 기본값)
 };

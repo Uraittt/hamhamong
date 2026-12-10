@@ -1,5 +1,7 @@
 -- =====================================================================
--- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 0.7)
+-- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 0.9)
+--
+-- 이미 0.7로 만든 프로젝트는 이 파일 대신 supabase/migrations/ 의 파일을 번호 순서대로 실행해요.
 --
 -- 사용법: Supabase 대시보드 → SQL Editor → New query → 이 파일 전체를 붙여넣고 Run.
 --         새 프로젝트에서 "한 번만" 실행해요. (두 번 실행하면 "이미 있음" 오류가 나요)
@@ -96,7 +98,8 @@ create table public.expenses (
   currency   text not null,
   category   text not null check (category in ('식비', '교통', '숙소', '쇼핑', '관광', '기타')),
   paid_by    text not null,   -- 낸 사람: 사용자 id. 아직 함께하기 전인 사람은 이름(예: '하영')
-  split_with text not null,   -- 누구 몫: 'both'(둘이 반반) 또는 paid_by와 같은 방식의 한 사람
+  split_among text[] not null default '{}', -- 몫을 나눌 사람들(사용자 id 목록). 이 사람들끼리 1/N
+  split_with text,            -- (예전 방식, 0.8까지) 'both' 또는 한 사람. 새 앱은 split_among을 씀
   day        integer not null check (day >= 0),           -- 0 = 여행 전
   sort_order integer not null default 0,
   memo       text,
@@ -191,26 +194,35 @@ create trigger expenses_touch        before update on public.expenses        for
 
 -- 초대 링크 미리 보기: 들어가기 전에 "○○ 여행에 함께하기" 화면에 보여줄 정보
 create function public.invite_info(p_code text)
-returns table (trip_id uuid, title text, city text, start_date date, end_date date, expired boolean, already_member boolean)
+returns table (
+  trip_id uuid, title text, city text, start_date date, end_date date,
+  expired boolean, already_member boolean, inviter_name text, member_count integer
+)
 language sql stable security definer set search_path = ''
 as $$
   select t.id, t.title, t.city, t.start_date, t.end_date,
          i.expires_at < now(),
-         exists (select 1 from public.trip_members m where m.trip_id = t.id and m.user_id = (select auth.uid()))
+         exists (select 1 from public.trip_members m where m.trip_id = t.id and m.user_id = (select auth.uid())),
+         coalesce(p.display_name, ''),
+         (select count(*)::integer from public.trip_members m where m.trip_id = t.id)
   from public.trip_invites i
   join public.trips t on t.id = i.trip_id
+  left join public.profiles p on p.id = i.created_by
   where i.code = p_code;
 $$;
 
--- 초대 코드로 여행에 들어가기. 성공하면 여행 id 를 돌려줌
+-- 초대 코드로 들어가기. 성공하면 여행 id 를 돌려줌
 create function public.join_trip(p_code text)
 returns uuid
 language plpgsql security definer set search_path = ''
 as $$
 declare
   v_trip_id uuid;
+  v_me      uuid := (select auth.uid());
+  v_before  integer;
+  v_added   integer;
 begin
-  if (select auth.uid()) is null then
+  if v_me is null then
     raise exception '로그인이 필요해요';
   end if;
 
@@ -222,9 +234,22 @@ begin
     raise exception '초대 링크가 없거나 만료됐어요';
   end if;
 
+  select count(*) into v_before from public.trip_members where trip_id = v_trip_id;
+
   insert into public.trip_members (trip_id, user_id, role)
-  values (v_trip_id, (select auth.uid()), 'member')
+  values (v_trip_id, v_me, 'member')
   on conflict (trip_id, user_id) do nothing;
+  get diagnostics v_added = row_count;
+
+  -- 혼자 쓰던 여행에 처음 들어온 사람이면, 가계부에 이름으로 적어 둔 '하영'을 이 사람으로
+  if v_added = 1 and v_before = 1 then
+    update public.expenses
+    set paid_by     = case when paid_by = '하영' then v_me::text else paid_by end,
+        split_with  = case when split_with = '하영' then v_me::text else split_with end,
+        split_among = array_replace(split_among, '하영', v_me::text)
+    where trip_id = v_trip_id
+      and (paid_by = '하영' or split_with = '하영' or '하영' = any (split_among));
+  end if;
 
   return v_trip_id;
 end;
