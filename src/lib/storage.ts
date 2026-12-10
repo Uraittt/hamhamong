@@ -23,6 +23,7 @@ import type {
   PlaceInput,
   Trip,
   TripInput,
+  TripMember,
 } from "@/types/trip";
 import { DEFAULT_CHECKLIST_TEMPLATE } from "@/data/checklistTemplates";
 import { getSupabase } from "@/lib/supabase";
@@ -31,6 +32,7 @@ import {
   checklistToRow,
   expenseFromRow,
   expenseToRow,
+  memberFromRow,
   placeFromRow,
   placeToRow,
   templateFromDb,
@@ -38,6 +40,7 @@ import {
   tripToRow,
   type ChecklistRow,
   type ExpenseRow,
+  type MemberRow,
   type PlaceRow,
   type TripRow,
 } from "@/lib/db";
@@ -186,15 +189,28 @@ export async function loadAppData(uid: string): Promise<void> {
   let places: Place[] = [];
   let checklist: ChecklistItem[] = [];
   let expenses: Expense[] = [];
+  let members: TripMember[] = [];
   if (tripIds.length > 0) {
-    const [p, c, e] = await Promise.all([
+    const [p, c, e, m] = await Promise.all([
       sb.from("places").select("*").in("trip_id", tripIds),
       sb.from("checklist_items").select("*").in("trip_id", tripIds),
       sb.from("expenses").select("*").in("trip_id", tripIds),
+      sb.from("trip_members").select("trip_id, user_id, role, joined_at").in("trip_id", tripIds),
     ]);
     places = (check(p).data as PlaceRow[]).map(placeFromRow);
     checklist = (check(c).data as ChecklistRow[]).map(checklistFromRow);
-    expenses = (check(e).data as ExpenseRow[]).map((r) => expenseFromRow(r, uid));
+    const memberRows = (check(m).data as MemberRow[]).sort((a, b) => a.joined_at.localeCompare(b.joined_at));
+
+    // 함께하는 사람들의 화면 이름 (같은 여행에 있는 사람 것만 보여요: DB 보안 규칙)
+    const userIds = [...new Set(memberRows.map((r) => r.user_id))];
+    const namesRes = check(await sb.from("profiles").select("id, display_name").in("id", userIds));
+    const names = new Map(
+      (namesRes.data as { id: string; display_name: string }[]).map((r) => [r.id, r.display_name]),
+    );
+    members = memberRows.map((r) => memberFromRow(r, names));
+
+    const memberIdsOf = (tripId: string) => memberRows.filter((r) => r.trip_id === tripId).map((r) => r.user_id);
+    expenses = (check(e).data as ExpenseRow[]).map((r) => expenseFromRow(r, memberIdsOf(r.trip_id)));
   }
 
   let currentTripId: string | null = null;
@@ -207,11 +223,13 @@ export async function loadAppData(uid: string): Promise<void> {
   userId = uid;
   setState({
     version: 1,
+    me: uid,
     currentTripId,
     trips,
     places,
     checklist,
     expenses,
+    members,
     checklistTemplate: templateFromDb(profileRes.data?.checklist_template),
   });
 }
@@ -261,7 +279,8 @@ export function createTrip(input: TripInput): Trip {
   const data = current();
   const now = new Date().toISOString();
   const trip: Trip = { id: newId(), ...input, createdBy: userId!, createdAt: now, updatedAt: now };
-  setState({ ...data, trips: [...data.trips, trip], currentTripId: trip.id });
+  const owner: TripMember = { tripId: trip.id, userId: userId!, role: "owner", displayName: "", joinedAt: now };
+  setState({ ...data, trips: [...data.trips, trip], members: [...data.members, owner], currentTripId: trip.id });
   rememberCurrentTrip(trip.id);
   // 만들면 DB가 자동으로 나를 첫 멤버(owner)로 넣어요
   persist(async (sb) => check(await sb.from("trips").insert({ id: trip.id, ...tripToRow(trip) })));
@@ -289,6 +308,7 @@ export function deleteTrip(id: string) {
     places: data.places.filter((p) => p.tripId !== id),
     checklist: data.checklist.filter((c) => c.tripId !== id),
     expenses: data.expenses.filter((e) => e.tripId !== id),
+    members: data.members.filter((m) => m.tripId !== id),
     currentTripId,
   });
   rememberCurrentTrip(currentTripId);
@@ -303,6 +323,98 @@ export function deleteTrip(id: string) {
 export function setCurrentTrip(id: string) {
   setState({ ...current(), currentTripId: id });
   rememberCurrentTrip(id);
+}
+
+// ---------- 함께하기 ----------
+
+/** 여행에서 나가기 (만든 사람이 아닌 멤버만). 이 폰에서 그 여행이 사라져요 */
+export function leaveTrip(id: string) {
+  const data = current();
+  const me = userId!;
+  const trips = data.trips.filter((t) => t.id !== id);
+  const currentTripId = data.currentTripId === id ? (trips[0]?.id ?? null) : data.currentTripId;
+  setState({
+    ...data,
+    trips,
+    places: data.places.filter((p) => p.tripId !== id),
+    checklist: data.checklist.filter((c) => c.tripId !== id),
+    expenses: data.expenses.filter((e) => e.tripId !== id),
+    members: data.members.filter((m) => m.tripId !== id),
+    currentTripId,
+  });
+  rememberCurrentTrip(currentTripId);
+  persist(async (sb) => check(await sb.from("trip_members").delete().eq("trip_id", id).eq("user_id", me)));
+}
+
+// 초대 링크 주소: 지금 열린 사이트 주소 + /join/코드
+const inviteUrl = (code: string) => `${window.location.origin}/join/${code}`;
+
+/**
+ * 초대 링크 받기. 아직 하루 넘게 남은 링크가 있으면 그걸 다시 쓰고, 없으면 새로 만들어요(7일).
+ * (방금 만든 여행이 아직 저장 중일 수 있어서, 저장이 끝난 뒤에 해요)
+ */
+export async function getInviteLink(tripId: string): Promise<string> {
+  await queue;
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase 키가 설정되지 않았어요");
+  const soon = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const found = check(
+    await sb
+      .from("trip_invites")
+      .select("code")
+      .eq("trip_id", tripId)
+      .gt("expires_at", soon)
+      .order("expires_at", { ascending: false })
+      .limit(1),
+  );
+  const existing = (found.data as { code: string }[])[0];
+  if (existing) return inviteUrl(existing.code);
+  const made = check(await sb.from("trip_invites").insert({ trip_id: tripId }).select("code").single());
+  return inviteUrl((made.data as { code: string }).code);
+}
+
+/** 초대 링크로 들어왔을 때 보여줄 여행 정보 (코드가 없으면 null) */
+export type InviteInfo = {
+  tripId: string;
+  title: string;
+  city: string;
+  startDate: string;
+  endDate: string;
+  expired: boolean;
+  alreadyMember: boolean;
+  inviterName: string;
+  memberCount: number;
+};
+
+export async function fetchInviteInfo(code: string): Promise<InviteInfo | null> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase 키가 설정되지 않았어요");
+  const res = check(await sb.rpc("invite_info", { p_code: code }));
+  const row = (res.data as Record<string, unknown>[] | null)?.[0];
+  if (!row) return null;
+  return {
+    tripId: row.trip_id as string,
+    title: row.title as string,
+    city: row.city as string,
+    startDate: row.start_date as string,
+    endDate: row.end_date as string,
+    expired: Boolean(row.expired),
+    alreadyMember: Boolean(row.already_member),
+    inviterName: (row.inviter_name as string | null) ?? "",
+    memberCount: Number(row.member_count ?? 0),
+  };
+}
+
+/** 초대 코드로 여행에 들어가기 → 데이터를 새로 불러오고 그 여행을 "지금 보는 여행"으로 */
+export async function joinTrip(code: string): Promise<string> {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase 키가 설정되지 않았어요");
+  await queue;
+  const res = check(await sb.rpc("join_trip", { p_code: code }));
+  const tripId = res.data as string;
+  if (userId) await loadAppData(userId);
+  setCurrentTrip(tripId);
+  return tripId;
 }
 
 // ---------- 장소(일정) ----------
@@ -463,8 +575,7 @@ export function addExpense(tripId: string, input: ExpenseInput): Expense {
   const data = current();
   const expense: Expense = { id: newId(), tripId, order: nextExpenseOrder(data, tripId, input.day), ...input };
   setState({ ...data, expenses: [...data.expenses, expense] });
-  const me = userId!;
-  persist(async (sb) => check(await sb.from("expenses").insert(expenseToRow(expense, me))));
+  persist(async (sb) => check(await sb.from("expenses").insert(expenseToRow(expense))));
   return expense;
 }
 
@@ -478,8 +589,7 @@ export function updateExpense(id: string, input: ExpenseInput) {
   });
   setState({ ...data, expenses });
   const expense = expenses.find((e) => e.id === id);
-  const me = userId!;
-  if (expense) persist(async (sb) => check(await sb.from("expenses").update(expenseToRow(expense, me)).eq("id", id)));
+  if (expense) persist(async (sb) => check(await sb.from("expenses").update(expenseToRow(expense)).eq("id", id)));
 }
 
 /** 지출 삭제 */

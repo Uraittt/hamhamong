@@ -6,7 +6,8 @@ import EmptyState from "@/components/EmptyState";
 import ExpenseForm from "@/components/ExpenseForm";
 import { addExpense, getCurrentTrip, updateExpense, useAppData } from "@/lib/storage";
 import { formatDayDate, todayTripDay, tripDayCount } from "@/lib/date";
-import type { Trip } from "@/types/trip";
+import { getTripMembers, personLabel } from "@/lib/people";
+import type { AppData, Expense, Trip } from "@/types/trip";
 
 const buttonClass =
   "flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white";
@@ -23,6 +24,13 @@ function dayOptions(trip: Trip, currentDay?: number) {
   ];
   if (currentDay !== undefined && currentDay > count) options.push({ value: currentDay, label: "날짜 미정" });
   return options;
+}
+
+/** 낸 사람·누구 몫에 나올 사람: 지금 멤버(나 먼저) + 고치는 지출에만 있는 사람(나간 멤버 등) */
+function personOptions(data: AppData, tripId: string, expense?: Expense) {
+  const keys = getTripMembers(data, tripId).map((m) => m.userId);
+  if (expense) for (const k of [expense.paidBy, ...expense.splitAmong]) if (!keys.includes(k)) keys.push(k);
+  return keys.map((key) => ({ key, label: personLabel(data, tripId, key) }));
 }
 
 // expenseId가 없으면 "지출 추가", 있으면 "지출 수정"
@@ -56,6 +64,9 @@ export default function ExpenseEditor({ expenseId }: { expenseId?: string }) {
         trip={trip}
         dayOptions={dayOptions(trip, expense.day)}
         initial={expense}
+        people={personOptions(data, trip.id, expense)}
+        me={data.me}
+        alone={getTripMembers(data, trip.id).length <= 1}
         submitLabel="수정 완료"
         onSubmit={(input) => {
           updateExpense(expense.id, input);
@@ -81,6 +92,9 @@ export default function ExpenseEditor({ expenseId }: { expenseId?: string }) {
       trip={trip}
       dayOptions={dayOptions(trip)}
       initial={{ day }}
+      people={personOptions(data, trip.id)}
+      me={data.me}
+      alone={getTripMembers(data, trip.id).length <= 1}
       submitLabel="저장하기"
       onSubmit={(input) => {
         addExpense(trip.id, input);

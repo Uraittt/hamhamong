@@ -11,6 +11,7 @@ import { EXCHANGE_RATE_ATTRIBUTION_URL } from "@/lib/exchangeRate";
 import { formatMoney, summarize, toKrw } from "@/lib/money";
 import { getCurrentTrip, getTripExpenses, useAppData } from "@/lib/storage";
 import { formatDayDate, todayTripDay, tripDayCount } from "@/lib/date";
+import { getTripMembers, personLabel, settlementPeople, splitShort } from "@/lib/people";
 import type { Expense } from "@/types/trip";
 
 const cardClass = "rounded-3xl bg-white p-5 shadow-[0_2px_12px_rgba(24,119,192,0.06)]";
@@ -36,7 +37,10 @@ export default function BudgetView() {
   }
 
   const expenses = getTripExpenses(data, trip.id);
-  const summary = summarize(expenses, trip.exchangeRates);
+  const people = settlementPeople(data, trip.id);
+  const summary = summarize(expenses, trip.exchangeRates, people);
+  const label = (key: string) => personLabel(data, trip.id, key);
+  const alone = getTripMembers(data, trip.id).length <= 1;
   const dayCount = tripDayCount(trip.startDate, trip.endDate);
   // 환율을 보여줄 외화: 쓴 외화 (없으면 여행 나라 통화)
   const foreign = [...new Set([...expenses.map((e) => e.currency), tripCurrency(trip)])].filter((c) => c !== "KRW");
@@ -94,28 +98,40 @@ export default function BudgetView() {
               <h2 id="settle-title" className="text-sm font-semibold text-ink-muted">
                 💸 정산
               </h2>
-              <p className="mt-1 text-lg font-bold">
-                {summary.transfer ? (
-                  <>
-                    {summary.transfer.from} → {summary.transfer.to}{" "}
-                    <span className="text-sky-deep">{formatMoney(summary.transfer.amount, "KRW")}</span> 보내면 끝!
-                  </>
-                ) : (
-                  "정산할 돈이 없어요 👍"
-                )}
-              </p>
-              <dl className="mt-3 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-1 text-sm">
+              {summary.transfers.length > 0 ? (
+                <ul className="mt-1 flex flex-col gap-1">
+                  {summary.transfers.map((t) => (
+                    <li key={`${t.from}-${t.to}`} className="text-lg font-bold">
+                      {label(t.from)} → {label(t.to)}{" "}
+                      <span className="text-sky-deep">{formatMoney(t.amount, "KRW")}</span>
+                    </li>
+                  ))}
+                  <li className="text-sm text-ink-muted">이대로 보내면 정산 끝!</li>
+                </ul>
+              ) : (
+                <p className="mt-1 text-lg font-bold">정산할 돈이 없어요 👍</p>
+              )}
+              <dl className="mt-3 grid grid-cols-[minmax(0,auto)_1fr_1fr] gap-x-3 gap-y-1 text-sm">
                 <span />
                 <dt className="text-right text-ink-muted">낸 돈</dt>
                 <dt className="text-right text-ink-muted">몫</dt>
-                {(["나", "하영"] as const).map((p) => (
+                {people.map((p) => (
                   <div key={p} className="contents">
-                    <dt className="font-semibold">{p}</dt>
+                    <dt className="truncate font-semibold">{label(p)}</dt>
                     <dd className="text-right">{formatMoney(summary.paid[p], "KRW")}</dd>
                     <dd className="text-right">{formatMoney(summary.share[p], "KRW")}</dd>
                   </div>
                 ))}
               </dl>
+              {alone && (
+                <p className="mt-3 text-sm text-ink-muted">
+                  함께 가는 사람을{" "}
+                  <Link href={`/trips/${trip.id}/members`} className="font-semibold text-sky-deep underline">
+                    초대
+                  </Link>
+                  하면 같이 나눠서 정산할 수 있어요.
+                </p>
+              )}
               {summary.missingRates.length > 0 && (
                 <p className="mt-2 text-xs text-red-500">환율이 없는 통화({summary.missingRates.join(", ")})는 계산에서 빠졌어요.</p>
               )}
@@ -133,7 +149,13 @@ export default function BudgetView() {
                 </h2>
                 <ul className="flex flex-col gap-2">
                   {group.items.map((e) => (
-                    <ExpenseRow key={e.id} expense={e} rates={trip.exchangeRates} />
+                    <ExpenseRow
+                      key={e.id}
+                      expense={e}
+                      rates={trip.exchangeRates}
+                      payerLabel={label(e.paidBy)}
+                      splitLabel={splitShort(data, trip.id, e.splitAmong)}
+                    />
                   ))}
                 </ul>
               </section>

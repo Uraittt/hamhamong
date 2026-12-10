@@ -45,7 +45,7 @@ export default function CardMenu({ open, onOpenChange, label, items }: CardMenuP
           <div className="fixed inset-0 z-40" aria-hidden onClick={close} />
           <ul
             role="menu"
-            className="absolute top-12 right-2 z-50 w-36 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-lg"
+            className="absolute top-12 right-2 z-50 w-max min-w-36 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-lg"
           >
             {items.map((item) => {
               const color = item.danger

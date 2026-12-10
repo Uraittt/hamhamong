@@ -1,14 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  EXPENSE_CATEGORIES,
-  PEOPLE,
-  type ExpenseCategory,
-  type ExpenseInput,
-  type Person,
-  type Trip,
-} from "@/types/trip";
+import Link from "next/link";
+import { EXPENSE_CATEGORIES, type ExpenseCategory, type ExpenseInput, type Trip } from "@/types/trip";
 import { CURRENCIES, findCurrency, tripCurrency } from "@/data/currencies";
 import { fetchKrwRate } from "@/lib/exchangeRate";
 import { formatMoney, roundAmount, toKrw } from "@/lib/money";
@@ -23,11 +17,8 @@ export const EXPENSE_ICONS: Record<ExpenseCategory, string> = {
   기타: "💳",
 };
 
-export const SPLIT_LABELS: Record<ExpenseInput["splitWith"], string> = {
-  둘이: "둘이 같이(반반)",
-  나: "나만",
-  하영: "하영만",
-};
+/** 고를 수 있는 사람 한 명 (key = 계정 id 또는 "하영") */
+export type PersonOption = { key: string; label: string };
 
 type DayOption = { value: number; label: string };
 
@@ -35,6 +26,9 @@ type ExpenseFormProps = {
   trip: Trip;
   dayOptions: DayOption[];
   initial: Partial<ExpenseInput> & { day: number };
+  people: PersonOption[]; // 낸 사람·누구 몫에 나오는 사람 (나 먼저)
+  me: string; // 내 계정 id (새 지출의 "낸 사람" 기본값)
+  alone: boolean; // 아직 나 혼자인 여행이면 초대 안내를 보여줘요
   submitLabel: string;
   onSubmit: (input: ExpenseInput) => void;
 };
@@ -60,14 +54,27 @@ function currencyOptions(first: string) {
 }
 
 // 지출 추가·수정 화면에서 같이 쓰는 입력 양식
-export default function ExpenseForm({ trip, dayOptions, initial, submitLabel, onSubmit }: ExpenseFormProps) {
+export default function ExpenseForm({
+  trip,
+  dayOptions,
+  initial,
+  people,
+  me,
+  alone,
+  submitLabel,
+  onSubmit,
+}: ExpenseFormProps) {
   const defaultCurrency = tripCurrency(trip);
   const [amountText, setAmountText] = useState(initial.amount !== undefined ? String(initial.amount) : "");
   const [currency, setCurrency] = useState(initial.currency ?? defaultCurrency);
   const [title, setTitle] = useState(initial.title ?? "");
   const [category, setCategory] = useState<ExpenseCategory | null>(initial.category ?? null);
-  const [paidBy, setPaidBy] = useState<Person>(initial.paidBy ?? "나");
-  const [splitWith, setSplitWith] = useState<ExpenseInput["splitWith"]>(initial.splitWith ?? "둘이");
+  const [paidBy, setPaidBy] = useState(initial.paidBy ?? me);
+  // 처음엔 모두의 몫 (새 지출)
+  const [splitAmong, setSplitAmong] = useState<string[]>(initial.splitAmong ?? people.map((p) => p.key));
+  const allSelected = people.every((p) => splitAmong.includes(p.key));
+  const toggleSplit = (key: string) =>
+    setSplitAmong((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   const [day, setDay] = useState(initial.day);
   const [memo, setMemo] = useState(initial.memo ?? "");
 
@@ -91,7 +98,7 @@ export default function ExpenseForm({ trip, dayOptions, initial, submitLabel, on
   const amount = parseAmount(amountText);
   const amountValid = amountText.trim() !== "" && Number.isFinite(amount) && amount > 0;
   const krw = amountValid ? toKrw(amount, currency, trip.exchangeRates) : null;
-  const canSubmit = amountValid && title.trim() !== "" && category !== null;
+  const canSubmit = amountValid && title.trim() !== "" && category !== null && splitAmong.length > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +109,8 @@ export default function ExpenseForm({ trip, dayOptions, initial, submitLabel, on
       title: title.trim(),
       category,
       paidBy,
-      splitWith,
+      // 화면에 보이는 순서대로 저장
+      splitAmong: people.map((p) => p.key).filter((k) => splitAmong.includes(k)),
       day,
       memo: memo.trim() || undefined,
     });
@@ -198,23 +206,73 @@ export default function ExpenseForm({ trip, dayOptions, initial, submitLabel, on
       <fieldset>
         <legend className="mb-2 text-sm font-semibold">낸 사람</legend>
         <div className="grid grid-cols-2 gap-2">
-          {PEOPLE.map((p) => (
-            <button key={p} type="button" aria-pressed={paidBy === p} onClick={() => setPaidBy(p)} className={choiceClass(paidBy === p)}>
-              {p}
+          {people.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={paidBy === p.key}
+              onClick={() => setPaidBy(p.key)}
+              className={`${choiceClass(paidBy === p.key)} truncate px-2`}
+            >
+              {p.label}
             </button>
           ))}
         </div>
       </fieldset>
 
       <fieldset>
-        <legend className="mb-2 text-sm font-semibold">누구 몫</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {(["둘이", "나", "하영"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={splitWith === s} onClick={() => setSplitWith(s)} className={choiceClass(splitWith === s)}>
-              {SPLIT_LABELS[s]}
+        <legend className="mb-2 text-sm font-semibold">
+          누구 몫 <span className="font-normal text-ink-muted">(고른 사람끼리 똑같이 나눠요)</span>
+        </legend>
+        <div className="grid grid-cols-2 gap-2">
+          {people.length > 1 && (
+            <button
+              type="button"
+              aria-pressed={allSelected}
+              onClick={() => setSplitAmong(allSelected ? [] : people.map((p) => p.key))}
+              className={`${choiceClass(allSelected)} col-span-2`}
+            >
+              모두 ({people.length}명)
             </button>
-          ))}
+          )}
+          {people.map((p) => {
+            const on = splitAmong.includes(p.key);
+            return (
+              <button
+                key={p.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleSplit(p.key)}
+                className={`${choiceClass(on)} truncate px-2`}
+              >
+                {on ? "✓ " : ""}
+                {p.label}
+              </button>
+            );
+          })}
         </div>
+        {splitAmong.length === 0 ? (
+          <p className="mt-2 text-sm font-medium text-red-500" role="alert">
+            한 명 이상 골라 주세요.
+          </p>
+        ) : (
+          amountValid &&
+          krw !== null &&
+          splitAmong.length > 1 && (
+            <p className="mt-2 text-right text-sm text-ink-muted">
+              한 사람당 약 {formatMoney(Math.round(krw / splitAmong.length), "KRW")}
+            </p>
+          )
+        )}
+        {alone && (
+          <p className="mt-2 text-sm text-ink-muted">
+            함께 가는 사람을{" "}
+            <Link href={`/trips/${trip.id}/members`} className="font-semibold text-sky-deep underline">
+              초대
+            </Link>
+            하면 같이 나눠서 정산할 수 있어요.
+          </p>
+        )}
       </fieldset>
 
       <label className="flex flex-col gap-2">
