@@ -11,7 +11,7 @@
 // "지금 보는 여행"만은 기기마다 다를 수 있어서 지금처럼 브라우저에 저장해요.
 
 import { useSyncExternalStore } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { RealtimeChannel, RealtimePostgresChangesPayload, SupabaseClient } from "@supabase/supabase-js";
 import type {
   AppData,
   ChecklistItem,
@@ -232,6 +232,7 @@ export async function loadAppData(uid: string): Promise<void> {
     members,
     checklistTemplate: templateFromDb(profileRes.data?.checklist_template),
   });
+  syncRealtime();
 }
 
 /**
@@ -255,9 +256,141 @@ if (typeof window !== "undefined") {
 
 /** 로그아웃하면 들고 있던 데이터 비우기 */
 export function resetAppData() {
+  stopRealtime();
   state = null;
   userId = null;
   emit();
+}
+
+// ---------- 실시간 반영 (다른 폰에서 고친 내용을 바로 받기) ----------
+//
+// Supabase Realtime의 "DB 변경 구독(Postgres Changes)"을 써요.
+// - 장소·준비물·지출: 바뀐 한 줄만 화면에 바로 반영
+// - 여행·멤버: 새 사람 이름 등이 필요해서 전체를 다시 불러오기
+// - 내가 고친 게 아직 저장 중이면 덮어쓰지 않고, 저장이 끝난 뒤 서버 내용으로 한 번 맞추기
+// - 연결이 끊겼다 다시 붙으면 놓친 변경을 위해 새로 불러오기
+// 지우기(DELETE)는 Supabase가 필터를 걸 수 없어서 따로 받고, 내 화면에 없는 번호는 무시해요.
+
+const MAX_REALTIME_TRIPS = 100; // Realtime "in" 필터는 값 100개까지
+let channel: RealtimeChannel | null = null;
+let channelKey = "";
+let channelSeq = 0;
+
+function stopRealtime() {
+  const sb = getSupabase();
+  if (channel && sb) sb.removeChannel(channel);
+  channel = null;
+  channelKey = "";
+}
+
+/** 지금 여행 목록에 맞게 구독을 열거나 바꾸기 (여행 목록이 그대로면 아무것도 안 함) */
+function syncRealtime() {
+  const sb = getSupabase();
+  if (!sb || !state || !userId) return;
+  const ids = [...state.trips]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, MAX_REALTIME_TRIPS)
+    .map((t) => t.id)
+    .sort();
+  const key = `${userId}|${ids.join(",")}`;
+  if (key === channelKey) return;
+  stopRealtime();
+  channelKey = key;
+  if (ids.length === 0) return;
+
+  const inTrips = `(${ids.join(",")})`;
+  let joinedOnce = false;
+  const ch = sb.channel(`hamhamong-${userId}-${++channelSeq}`);
+  for (const table of ["places", "checklist_items", "expenses"] as const) {
+    ch.on("postgres_changes", { event: "INSERT", schema: "public", table, filter: `trip_id=in.${inTrips}` }, (p) =>
+      onRowChange(table, p),
+    );
+    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table, filter: `trip_id=in.${inTrips}` }, (p) =>
+      onRowChange(table, p),
+    );
+    ch.on("postgres_changes", { event: "DELETE", schema: "public", table }, (p) => onRowChange(table, p));
+  }
+  ch.on("postgres_changes", { event: "*", schema: "public", table: "trips", filter: `id=in.${inTrips}` }, () =>
+    reloadSoon(),
+  );
+  ch.on("postgres_changes", { event: "*", schema: "public", table: "trip_members", filter: `trip_id=in.${inTrips}` }, () =>
+    reloadSoon(),
+  );
+  // 지운 여행·나간 멤버 (필터가 안 걸려서 내 여행인지 직접 확인)
+  ch.on("postgres_changes", { event: "DELETE", schema: "public", table: "trips" }, (p) => {
+    if (state?.trips.some((t) => t.id === (p.old as { id?: string }).id)) reloadSoon();
+  });
+  ch.on("postgres_changes", { event: "DELETE", schema: "public", table: "trip_members" }, (p) => {
+    if (state?.trips.some((t) => t.id === (p.old as { trip_id?: string }).trip_id)) reloadSoon();
+  });
+  ch.subscribe((status) => {
+    if (status !== "SUBSCRIBED") return;
+    // 처음 연결은 방금 불러온 내용이라 그대로, 다시 연결된 거면 그사이 놓친 변경을 받아오기
+    if (joinedOnce) refreshAppData();
+    joinedOnce = true;
+  });
+  channel = ch;
+}
+
+type Row = { id: string; trip_id?: string };
+type RealtimeTable = "places" | "checklist_items" | "expenses";
+
+/** 장소·준비물·지출 한 줄이 바뀌었을 때 */
+function onRowChange(table: RealtimeTable, payload: RealtimePostgresChangesPayload<Record<string, unknown>>) {
+  if (!state || !userId) return;
+  const data = state;
+  if (payload.eventType === "DELETE") {
+    const id = (payload.old as Partial<Row>).id;
+    if (!id) return;
+    const has =
+      table === "places"
+        ? data.places.some((x) => x.id === id)
+        : table === "checklist_items"
+          ? data.checklist.some((x) => x.id === id)
+          : data.expenses.some((x) => x.id === id);
+    if (!has) return; // 다른 여행(또는 이미 지운 것)
+    if (pending > 0) return resyncAfterSaves();
+    if (table === "places") setState({ ...data, places: data.places.filter((x) => x.id !== id) });
+    else if (table === "checklist_items") setState({ ...data, checklist: data.checklist.filter((x) => x.id !== id) });
+    else setState({ ...data, expenses: data.expenses.filter((x) => x.id !== id) });
+    return;
+  }
+
+  const row = payload.new as unknown as Row;
+  if (!row.trip_id || !data.trips.some((t) => t.id === row.trip_id)) return;
+  if (pending > 0) return resyncAfterSaves();
+  const upsert = <T extends { id: string }>(list: T[], item: T) =>
+    list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
+  if (table === "places") {
+    setState({ ...data, places: upsert(data.places, placeFromRow(row as unknown as PlaceRow)) });
+  } else if (table === "checklist_items") {
+    setState({ ...data, checklist: upsert(data.checklist, checklistFromRow(row as unknown as ChecklistRow)) });
+  } else {
+    const memberIds = data.members.filter((m) => m.tripId === row.trip_id).map((m) => m.userId);
+    setState({ ...data, expenses: upsert(data.expenses, expenseFromRow(row as unknown as ExpenseRow, memberIds)) });
+  }
+}
+
+// 여행·멤버가 바뀌면 잠깐 모았다가 한 번에 새로 불러오기
+let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+function reloadSoon() {
+  if (reloadTimer) clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {
+    reloadTimer = null;
+    resyncAfterSaves();
+  }, 300);
+}
+
+// 내 저장이 모두 끝난 뒤 서버 내용으로 한 번 맞추기
+let resyncWaiting = false;
+function resyncAfterSaves() {
+  if (resyncWaiting) return;
+  resyncWaiting = true;
+  (async () => {
+    while (pending > 0) await queue;
+    resyncWaiting = false;
+    await refreshAppData();
+  })();
 }
 
 // 고유 번호(UUID) 만들기. DB가 UUID 형식만 받아서 예비 방법도 UUID로
@@ -284,6 +417,8 @@ export function createTrip(input: TripInput): Trip {
   rememberCurrentTrip(trip.id);
   // 만들면 DB가 자동으로 나를 첫 멤버(owner)로 넣어요
   persist(async (sb) => check(await sb.from("trips").insert({ id: trip.id, ...tripToRow(trip) })));
+  // 저장이 끝난 뒤 새 여행도 실시간으로 받기
+  queue.then(syncRealtime);
   return trip;
 }
 
@@ -317,6 +452,7 @@ export function deleteTrip(id: string) {
     // 보안 규칙상 여행은 만든 사람만 지울 수 있어요 (아니면 0줄이 지워짐)
     if (!deleted || deleted.length === 0) throw new UserFacingError("이 여행은 만든 사람만 지울 수 있어요.");
   });
+  syncRealtime();
 }
 
 /** 일정·준비물·가계부 탭에서 보여줄 여행 고르기 (이 기기에만 저장) */
@@ -344,6 +480,7 @@ export function leaveTrip(id: string) {
   });
   rememberCurrentTrip(currentTripId);
   persist(async (sb) => check(await sb.from("trip_members").delete().eq("trip_id", id).eq("user_id", me)));
+  syncRealtime();
 }
 
 // 초대 링크 주소: 지금 열린 사이트 주소 + /join/코드
