@@ -6,7 +6,7 @@ import { EXPENSE_CATEGORIES, type ExpenseCategory, type ExpenseInput, type Trip 
 import { CURRENCIES, findCurrency, tripCurrency } from "@/data/currencies";
 import { fetchKrwRate } from "@/lib/exchangeRate";
 import { formatMoney, roundAmount, toKrw } from "@/lib/money";
-import { setExchangeRate } from "@/lib/storage";
+import { setExchangeRate, useConnection } from "@/lib/storage";
 
 export const EXPENSE_ICONS: Record<ExpenseCategory, string> = {
   식비: "🍜",
@@ -99,9 +99,12 @@ export default function ExpenseForm({
   const amountValid = amountText.trim() !== "" && Number.isFinite(amount) && amount > 0;
   const krw = amountValid ? toKrw(amount, currency, trip.exchangeRates) : null;
   const canSubmit = amountValid && title.trim() !== "" && category !== null && splitAmong.length > 0;
+  // 인터넷이 끊기면 저장 버튼만 잠가요 (쓰던 내용은 그대로)
+  const { offline } = useConnection();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (offline) return;
     if (!canSubmit || category === null) return;
     onSubmit({
       amount: roundAmount(amount, currency),
@@ -301,11 +304,16 @@ export default function ExpenseForm({
 
       <button
         type="submit"
-        disabled={!canSubmit}
+        disabled={!canSubmit || offline}
         className="mt-2 h-12 w-full rounded-2xl bg-sky-deep text-base font-semibold text-white transition-opacity active:opacity-80 disabled:opacity-40"
       >
         {submitLabel}
       </button>
+      {offline && (
+        <p role="status" className="-mt-2 text-center text-sm text-ink-muted">
+          인터넷이 끊겨서 지금은 저장할 수 없어요. 쓰던 내용은 그대로 있고, 연결되면 저장할 수 있어요.
+        </p>
+      )}
     </form>
   );
 }

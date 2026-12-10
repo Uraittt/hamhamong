@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ChecklistItem } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
+import { canEdit, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 
 // 준비물 한 줄: 누르면 챙김 표시, ⋮/길게 누르기로 수정·삭제
@@ -100,7 +100,7 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
             label: "삭제",
             danger: true,
             onSelect: () => {
-              if (window.confirm(`'${item.text}'을(를) 준비물에서 삭제할까요?`)) deleteChecklistItem(item.id);
+              if (canEdit() && window.confirm(`'${item.text}'을(를) 준비물에서 삭제할까요?`)) deleteChecklistItem(item.id);
             },
           },
         ]}

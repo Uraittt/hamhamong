@@ -6,15 +6,33 @@ import BottomTabBar from "@/components/BottomTabBar";
 import LoginScreen from "@/components/auth/LoginScreen";
 import NameScreen from "@/components/auth/NameScreen";
 import AuthMessage from "@/components/auth/AuthMessage";
+import OfflineBanner from "@/components/OfflineBanner";
 import SaveErrorToast from "@/components/SaveErrorToast";
 import { AuthContext, fetchDisplayName } from "@/lib/auth";
-import { loadAppData, refreshAppData, resetAppData } from "@/lib/storage";
+import { loadAppDataOrCache, refreshAppData, resetAppData } from "@/lib/storage";
 import { getSupabase } from "@/lib/supabase";
 
 // 불러온 프로필(화면 이름). 아직 못 불러왔으면 null
 type Profile =
   | { status: "ready"; userId: string; displayName: string }
   | { status: "error"; userId: string };
+
+// 내 화면 이름을 이 폰에 기억 (인터넷 없이 열 때 씀)
+const nameKey = (uid: string) => `hamhamong:name:${uid}`;
+function rememberName(uid: string, name: string) {
+  try {
+    window.localStorage.setItem(nameKey(uid), name);
+  } catch {
+    // 무시
+  }
+}
+function savedName(uid: string): string | null {
+  try {
+    return window.localStorage.getItem(nameKey(uid));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 로그인 문지기.
@@ -42,12 +60,18 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    fetchDisplayName(userId)
+    // 인터넷이 없다고 알려지면 기다리지 않고 기억해 둔 이름으로 (아래 catch로)
+    const offlineName = !navigator.onLine ? savedName(userId) : null;
+    (offlineName ? Promise.reject(new Error("offline")) : fetchDisplayName(userId))
       .then((displayName) => {
+        if (displayName) rememberName(userId, displayName);
         if (!cancelled) setProfile({ status: "ready", userId, displayName });
       })
       .catch(() => {
-        if (!cancelled) setProfile({ status: "error", userId });
+        if (cancelled) return;
+        // 인터넷이 끊겼으면 이 폰에 기억해 둔 이름으로 열기
+        const saved = savedName(userId);
+        setProfile(saved ? { status: "ready", userId, displayName: saved } : { status: "error", userId });
       });
     return () => {
       cancelled = true;
@@ -63,7 +87,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     let cancelled = false;
-    loadAppData(userId)
+    // 인터넷이 없으면 이 폰에 보관한 마지막 내용으로 열어요
+    loadAppDataOrCache(userId)
       .then(() => {
         if (!cancelled) setDataStatus({ userId, ok: true });
       })
@@ -118,9 +143,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <NameScreen
         userId={session.user.id}
-        onSaved={(displayName) =>
-          setProfile({ status: "ready", userId: session.user.id, displayName })
-        }
+        onSaved={(displayName) => {
+          rememberName(session.user.id, displayName);
+          setProfile({ status: "ready", userId: session.user.id, displayName });
+        }}
       />
     );
   }
@@ -144,6 +170,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user: session.user, displayName: profile.displayName }}>
+      <OfflineBanner />
       {children}
       <SaveErrorToast />
       <Suspense>

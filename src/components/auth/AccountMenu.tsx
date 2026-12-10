@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { authErrorMessage, signOut, useAuth } from "@/lib/auth";
+import { clearOfflineCache } from "@/lib/storage";
 
 /** 여행 탭 위쪽 오른쪽: 내 이름 버튼 → 펼치면 로그인한 이메일과 [로그아웃] */
 export default function AccountMenu() {
@@ -12,6 +13,8 @@ export default function AccountMenu() {
   async function handleSignOut() {
     setError("");
     try {
+      // 이 폰에 보관한 여행 내용도 지워요 (다른 사람이 이 폰으로 로그인할 수도 있으니)
+      clearOfflineCache(user.id);
       await signOut();
       // 로그아웃되면 AuthGate가 알아채고 로그인 화면으로 바꿔요
     } catch (e) {

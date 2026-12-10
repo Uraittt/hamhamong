@@ -74,6 +74,7 @@ function current(): AppData {
 function setState(next: AppData) {
   state = next;
   emit();
+  saveCacheSoon();
 }
 
 // "지금 보는 여행"은 기기(브라우저)마다 따로, 사람마다 따로
@@ -128,6 +129,117 @@ function saveErrorMessage(err: unknown): string {
 
 class UserFacingError extends Error {}
 
+// ---------- 인터넷 끊김 대비 (7번) ----------
+//
+// 1) 서버에서 받은 내용을 폰(브라우저 저장소)에 계정별로 보관해요.
+//    인터넷 없이 앱을 열면 보관한 내용으로 보여 줘요 (보기만 가능).
+// 2) 끊긴 동안에는 고치기를 막고 안내줄을 띄워요. (고치면 저장에 실패해서 헷갈리니까)
+// 3) 다시 연결되면 최신 내용을 받아요.
+
+type Cache = { v: 1; syncedAt: string; data: AppData };
+const cacheKey = (uid: string) => `hamhamong:cache:${uid}`;
+
+let syncedAt: string | null = null; // 서버에서 마지막으로 받은 시각
+let usingCache = false; // 서버 대신 보관한 내용을 보여 주는 중
+let unsavedLocal = false; // 저장에 실패했고 서버 내용으로 아직 못 맞춤 → 그동안은 보관하지 않음
+let cacheTimer: ReturnType<typeof setTimeout> | null = null;
+
+function saveCacheSoon() {
+  if (cacheTimer) clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => {
+    cacheTimer = null;
+    // 저장 중이거나 저장 실패로 서버와 다를 수 있으면 보관하지 않아요 (서버와 같은 내용만 보관)
+    if (!state || !userId || !syncedAt || pending > 0 || unsavedLocal) return;
+    try {
+      const cache: Cache = { v: 1, syncedAt, data: state };
+      window.localStorage.setItem(cacheKey(userId), JSON.stringify(cache));
+    } catch {
+      // 저장 공간이 가득 차도 앱은 계속 쓸 수 있게
+    }
+  }, 500);
+}
+
+function readCache(uid: string): Cache | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey(uid));
+    if (!raw) return null;
+    const cache = JSON.parse(raw) as Cache;
+    return cache.v === 1 && cache.data?.me === uid ? cache : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 로그아웃할 때 이 폰에 보관한 내용 지우기 */
+export function clearOfflineCache(uid: string) {
+  try {
+    window.localStorage.removeItem(cacheKey(uid));
+  } catch {
+    // 무시
+  }
+}
+
+// 연결 상태 (오프라인 띠가 씀)
+export type Connection = { offline: boolean; syncedAt: string | null };
+let connection: Connection = { offline: false, syncedAt: null };
+const connectionListeners = new Set<() => void>();
+function updateConnection() {
+  const offline = (typeof navigator !== "undefined" && !navigator.onLine) || usingCache;
+  if (connection.offline === offline && connection.syncedAt === syncedAt) return;
+  connection = { offline, syncedAt };
+  connectionListeners.forEach((l) => l());
+}
+
+/** 지금 인터넷이 끊겼는지, 언제 받은 내용인지 */
+export function useConnection(): Connection {
+  return useSyncExternalStore(
+    (l) => {
+      connectionListeners.add(l);
+      return () => {
+        connectionListeners.delete(l);
+      };
+    },
+    () => connection,
+    () => connection,
+  );
+}
+
+/** 지금 고칠 수 있는지 (끊겼으면 안내줄을 띄우고 false). 확인 창을 띄우기 전에도 써요 */
+export function canEdit(): boolean {
+  updateConnection();
+  if (!connection.offline) return true;
+  showSaveError("인터넷이 끊겨서 지금은 고칠 수 없어요.", "연결되면 다시 해 주세요. 지금 보이는 건 마지막으로 받은 내용이에요.");
+  return false;
+}
+
+/**
+ * 처음 열 때: 서버에서 불러오고, 실패하면 이 폰에 보관한 내용으로 열기.
+ * 보관한 것도 없으면 오류를 그대로 던져요 (불러오기 실패 화면).
+ */
+export async function loadAppDataOrCache(uid: string): Promise<void> {
+  try {
+    // 폰이 "인터넷 없음"(비행기 모드 등)이라고 알려주면 기다리지 않고 바로 보관본으로
+    // (Supabase는 실패하면 몇 번 다시 시도해서, 그냥 두면 몇 초 걸려요)
+    if (!navigator.onLine && readCache(uid)) throw new Error("offline");
+    await loadAppData(uid);
+  } catch (err) {
+    const cache = readCache(uid);
+    if (!cache) throw err;
+    userId = uid;
+    syncedAt = cache.syncedAt;
+    usingCache = true;
+    let currentTripId = cache.data.currentTripId;
+    try {
+      currentTripId = window.localStorage.getItem(currentTripKey(uid)) ?? currentTripId;
+    } catch {
+      // 무시
+    }
+    state = { ...cache.data, currentTripId };
+    emit();
+    updateConnection();
+  }
+}
+
 // ---------- 서버에 저장하기 (차례대로 한 줄로 세워서) ----------
 
 // 저장은 고친 순서대로 하나씩 해요. (예: 여행을 만들고 바로 장소를 넣어도 순서가 꼬이지 않게)
@@ -160,6 +272,7 @@ function persist(op: (sb: Supabase) => Promise<unknown>) {
             () => false,
           )
         : false;
+      if (!resynced) unsavedLocal = true;
       showSaveError(
         saveErrorMessage(err),
         resynced ? "서버에 저장된 내용으로 다시 맞췄어요." : "인터넷이 다시 연결되면 저장된 내용으로 맞춰요.",
@@ -167,6 +280,7 @@ function persist(op: (sb: Supabase) => Promise<unknown>) {
     })
     .finally(() => {
       pending--;
+      if (pending === 0) saveCacheSoon();
     });
 }
 
@@ -221,6 +335,10 @@ export async function loadAppData(uid: string): Promise<void> {
   }
 
   userId = uid;
+  syncedAt = new Date().toISOString();
+  usingCache = false;
+  unsavedLocal = false;
+  updateConnection();
   setState({
     version: 1,
     me: uid,
@@ -250,8 +368,14 @@ export async function refreshAppData(): Promise<void> {
 // 그래서 인터넷이 다시 연결되는 순간 서버 내용으로 다시 맞춰요.
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => {
+    updateConnection();
     refreshAppData();
   });
+  window.addEventListener("offline", updateConnection);
+  // 인터넷은 있는데 서버에 못 닿아서 보관본을 보는 중이면 30초마다 다시 시도
+  window.setInterval(() => {
+    if (usingCache && navigator.onLine) refreshAppData();
+  }, 30_000);
 }
 
 /** 로그아웃하면 들고 있던 데이터 비우기 */
@@ -259,7 +383,11 @@ export function resetAppData() {
   stopRealtime();
   state = null;
   userId = null;
+  syncedAt = null;
+  usingCache = false;
+  unsavedLocal = false;
   emit();
+  updateConnection();
 }
 
 // ---------- 실시간 반영 (다른 폰에서 고친 내용을 바로 받기) ----------
@@ -408,7 +536,8 @@ function newId(): string {
 // ---------- 여행 ----------
 
 /** 새 여행 저장 → 방금 만든 여행을 "지금 보는 여행"으로 */
-export function createTrip(input: TripInput): Trip {
+export function createTrip(input: TripInput): Trip | null {
+  if (!canEdit()) return null;
   const data = current();
   const now = new Date().toISOString();
   const trip: Trip = { id: newId(), ...input, createdBy: userId!, createdAt: now, updatedAt: now };
@@ -424,6 +553,7 @@ export function createTrip(input: TripInput): Trip {
 
 /** 여행 정보 수정 */
 export function updateTrip(id: string, input: TripInput) {
+  if (!canEdit()) return;
   const data = current();
   const now = new Date().toISOString();
   const trips = data.trips.map((t) => (t.id === id ? { ...t, ...input, updatedAt: now } : t));
@@ -434,6 +564,7 @@ export function updateTrip(id: string, input: TripInput) {
 
 /** 여행 삭제 (그 여행의 일정·준비물·지출도 DB에서 같이 지워져요) */
 export function deleteTrip(id: string) {
+  if (!canEdit()) return;
   const data = current();
   const trips = data.trips.filter((t) => t.id !== id);
   const currentTripId = data.currentTripId === id ? (trips[0]?.id ?? null) : data.currentTripId;
@@ -465,6 +596,7 @@ export function setCurrentTrip(id: string) {
 
 /** 여행에서 나가기 (만든 사람이 아닌 멤버만). 이 폰에서 그 여행이 사라져요 */
 export function leaveTrip(id: string) {
+  if (!canEdit()) return;
   const data = current();
   const me = userId!;
   const trips = data.trips.filter((t) => t.id !== id);
@@ -570,7 +702,8 @@ function nextOrder(data: AppData, tripId: string, day: number): number {
 }
 
 /** 장소 추가 (그날 맨 뒤에 붙음) */
-export function addPlace(tripId: string, input: PlaceInput): Place {
+export function addPlace(tripId: string, input: PlaceInput): Place | null {
+  if (!canEdit()) return null;
   const data = current();
   const place: Place = { id: newId(), tripId, order: nextOrder(data, tripId, input.day), ...input };
   setState({ ...data, places: [...data.places, place] });
@@ -580,6 +713,7 @@ export function addPlace(tripId: string, input: PlaceInput): Place {
 
 /** 장소 수정 (날짜를 바꾸면 새 날짜의 맨 뒤로 이동) */
 export function updatePlace(id: string, input: PlaceInput) {
+  if (!canEdit()) return;
   const data = current();
   const places = data.places.map((p) => {
     if (p.id !== id) return p;
@@ -593,6 +727,7 @@ export function updatePlace(id: string, input: PlaceInput) {
 
 /** 장소 삭제 */
 export function deletePlace(id: string) {
+  if (!canEdit()) return;
   const data = current();
   setState({ ...data, places: data.places.filter((p) => p.id !== id) });
   persist(async (sb) => check(await sb.from("places").delete().eq("id", id)));
@@ -611,6 +746,7 @@ function persistPlaceOrders(changed: Place[]) {
 
 /** 같은 날 안에서 한 칸 위(-1) 또는 아래(+1)로 */
 export function movePlace(id: string, direction: -1 | 1) {
+  if (!canEdit()) return;
   const data = current();
   const place = data.places.find((p) => p.id === id);
   if (!place) return;
@@ -630,6 +766,7 @@ export function movePlace(id: string, direction: -1 | 1) {
 
 /** 그날 장소 순서를 통째로 바꾸기 (거리순 정렬, 되돌리기에서 사용). ids 순서대로 0,1,2… */
 export function setDayOrder(ids: string[]) {
+  if (!canEdit()) return;
   const data = current();
   const position = new Map(ids.map((id, i) => [id, i]));
   const places = data.places.map((p) => (position.has(p.id) ? { ...p, order: position.get(p.id)! } : p));
@@ -646,6 +783,7 @@ export function getTripChecklist(data: AppData, tripId: string): ChecklistItem[]
 
 /** 준비물 여러 개 추가 (맨 뒤에). 이미 같은 이름이 있으면 건너뜀. 추가된 개수를 돌려줌 */
 export function addChecklistItems(tripId: string, texts: string[]): number {
+  if (!canEdit()) return -1;
   const data = current();
   const existing = getTripChecklist(data, tripId);
   const names = new Set(existing.map((c) => c.text.trim()));
@@ -665,6 +803,7 @@ export function addChecklistItems(tripId: string, texts: string[]): number {
 }
 
 function updateChecklistItem(id: string, change: (c: ChecklistItem) => ChecklistItem) {
+  if (!canEdit()) return;
   const data = current();
   const checklist = data.checklist.map((c) => (c.id === id ? change(c) : c));
   setState({ ...data, checklist });
@@ -688,6 +827,7 @@ export function renameChecklistItem(id: string, text: string) {
 
 /** 준비물 삭제 */
 export function deleteChecklistItem(id: string) {
+  if (!canEdit()) return;
   const data = current();
   setState({ ...data, checklist: data.checklist.filter((c) => c.id !== id) });
   persist(async (sb) => check(await sb.from("checklist_items").delete().eq("id", id)));
@@ -708,7 +848,8 @@ function nextExpenseOrder(data: AppData, tripId: string, day: number): number {
 }
 
 /** 지출 추가 (그날 맨 뒤에) */
-export function addExpense(tripId: string, input: ExpenseInput): Expense {
+export function addExpense(tripId: string, input: ExpenseInput): Expense | null {
+  if (!canEdit()) return null;
   const data = current();
   const expense: Expense = { id: newId(), tripId, order: nextExpenseOrder(data, tripId, input.day), ...input };
   setState({ ...data, expenses: [...data.expenses, expense] });
@@ -718,6 +859,7 @@ export function addExpense(tripId: string, input: ExpenseInput): Expense {
 
 /** 지출 수정 (날짜를 바꾸면 새 날의 맨 뒤로) */
 export function updateExpense(id: string, input: ExpenseInput) {
+  if (!canEdit()) return;
   const data = current();
   const expenses = data.expenses.map((e) => {
     if (e.id !== id) return e;
@@ -731,6 +873,7 @@ export function updateExpense(id: string, input: ExpenseInput) {
 
 /** 지출 삭제 */
 export function deleteExpense(id: string) {
+  if (!canEdit()) return;
   const data = current();
   setState({ ...data, expenses: data.expenses.filter((e) => e.id !== id) });
   persist(async (sb) => check(await sb.from("expenses").delete().eq("id", id)));
@@ -738,6 +881,7 @@ export function deleteExpense(id: string) {
 
 /** 여행에 환율 저장 (그 통화 지출의 원화 금액이 모두 다시 계산됨) */
 export function setExchangeRate(tripId: string, currency: string, rate: ExchangeRate) {
+  if (!canEdit()) return;
   const data = current();
   const trips = data.trips.map((t) =>
     t.id === tripId ? { ...t, exchangeRates: { ...t.exchangeRates, [currency]: rate } } : t,
@@ -763,12 +907,14 @@ function persistTemplate(template: ChecklistTemplate | null) {
 
 /** 기본 준비물 저장 */
 export function saveChecklistTemplate(template: ChecklistTemplate) {
+  if (!canEdit()) return;
   setState({ ...current(), checklistTemplate: template });
   persistTemplate(template);
 }
 
 /** 처음 목록으로 되돌리기 (고친 목록을 지움) */
 export function resetChecklistTemplate() {
+  if (!canEdit()) return;
   setState({ ...current(), checklistTemplate: undefined });
   persistTemplate(null);
 }

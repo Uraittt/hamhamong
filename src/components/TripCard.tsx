@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Trip } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { deleteTrip, leaveTrip, setCurrentTrip, useAppData } from "@/lib/storage";
+import { canEdit, deleteTrip, leaveTrip, setCurrentTrip, useAppData } from "@/lib/storage";
 import { getTripMembers, isTripOwner, memberNames } from "@/lib/people";
 import { useLongPress } from "@/lib/useLongPress";
 import { formatDateRange, formatDuration, getTripStatus } from "@/lib/date";
@@ -35,6 +35,7 @@ export default function TripCard({ trip }: { trip: Trip }) {
   );
 
   const handleDelete = () => {
+    if (!canEdit()) return; // 인터넷이 끊겼으면 확인 창 대신 안내
     const ok = window.confirm(
       `'${trip.title}' 여행을 삭제할까요?\n이 여행의 일정·준비물·가계부도 함께 지워져요.`,
     );
@@ -42,6 +43,7 @@ export default function TripCard({ trip }: { trip: Trip }) {
   };
 
   const handleLeave = () => {
+    if (!canEdit()) return;
     const ok = window.confirm(
       `'${trip.title}' 여행에서 나갈까요?\n이 폰에서 여행이 사라져요. 다시 들어오려면 새 초대 링크가 필요해요.`,
     );

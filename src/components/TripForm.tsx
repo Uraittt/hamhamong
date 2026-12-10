@@ -1,5 +1,6 @@
 "use client";
 
+import { useConnection } from "@/lib/storage";
 import { useState } from "react";
 import type { TripInput } from "@/types/trip";
 import CityInput, { isCityValid, type CityValue } from "@/components/CityInput";
@@ -77,6 +78,8 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
   const bothDates = values.startDate !== "" && values.endDate !== "";
   const dateError = bothDates && values.endDate < values.startDate;
   const canSubmit = title !== "" && isCityValid(city) && bothDates && !dateError;
+  // 인터넷이 끊기면 저장 버튼만 잠가요 (쓰던 내용은 그대로)
+  const { offline } = useConnection();
   const notice =
     bothDates && !dateError
       ? overflowNotice(placeDays, tripDayCount(values.startDate, values.endDate))
@@ -84,6 +87,7 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (offline) return;
     if (!canSubmit) return;
     onSubmit({
       title,
@@ -177,11 +181,16 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
 
       <button
         type="submit"
-        disabled={!canSubmit}
+        disabled={!canSubmit || offline}
         className="mt-2 h-12 w-full rounded-2xl bg-sky-deep text-base font-semibold text-white transition-opacity active:opacity-80 disabled:opacity-40"
       >
         {submitLabel}
       </button>
+      {offline && (
+        <p role="status" className="-mt-2 text-center text-sm text-ink-muted">
+          인터넷이 끊겨서 지금은 저장할 수 없어요. 쓰던 내용은 그대로 있고, 연결되면 저장할 수 있어요.
+        </p>
+      )}
     </form>
   );
 }
