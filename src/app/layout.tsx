@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import AuthGate from "@/components/AuthGate";
+import ServiceWorkerSetup from "@/components/ServiceWorkerSetup";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* 로그인 안 했으면 로그인 화면, 했으면 원래 화면 + 하단 탭 (AuthGate가 결정) */}
         <div className="mx-auto min-h-dvh max-w-[480px] bg-cloud pb-[calc(64px+env(safe-area-inset-bottom))]">
           <AuthGate>{children}</AuthGate>
+          <ServiceWorkerSetup />
         </div>
       </body>
     </html>

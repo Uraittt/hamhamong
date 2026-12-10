@@ -54,7 +54,8 @@ export default function ChecklistView() {
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (draft.trim() === "") return;
-    addChecklistItems(trip.id, [draft]);
+    // 인터넷이 끊겨서 못 넣었으면(-1) 쓰던 글자는 그대로 둬요
+    if (addChecklistItems(trip.id, [draft]) < 0) return;
     setDraft("");
     inputRef.current?.focus(); // 이어서 바로 다음 준비물 입력
   };

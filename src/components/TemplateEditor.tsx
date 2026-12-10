@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ChecklistTemplate } from "@/types/trip";
 import TemplateItemRow from "@/components/TemplateItemRow";
 import {
+  canEdit,
   getChecklistTemplate,
   resetChecklistTemplate,
   saveChecklistTemplate,
@@ -53,7 +54,7 @@ export default function TemplateEditor() {
   };
 
   const handleReset = () => {
-    if (window.confirm("기본 준비물을 처음 목록으로 되돌릴까요?\n고친 내용은 사라지지만, 이미 만든 여행의 준비물은 그대로예요.")) {
+    if (canEdit() && window.confirm("기본 준비물을 처음 목록으로 되돌릴까요?\n고친 내용은 사라지지만, 이미 만든 여행의 준비물은 그대로예요.")) {
       resetChecklistTemplate();
       setNotice(null);
     }
