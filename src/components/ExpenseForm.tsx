@@ -99,12 +99,11 @@ export default function ExpenseForm({
   const amountValid = amountText.trim() !== "" && Number.isFinite(amount) && amount > 0;
   const krw = amountValid ? toKrw(amount, currency, trip.exchangeRates) : null;
   const canSubmit = amountValid && title.trim() !== "" && category !== null && splitAmong.length > 0;
-  // 인터넷이 끊기면 저장 버튼만 잠가요 (쓰던 내용은 그대로)
+  // 인터넷이 끊겨도 저장은 돼요 (연결되면 서버로)
   const { offline } = useConnection();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (offline) return;
     if (!canSubmit || category === null) return;
     onSubmit({
       amount: roundAmount(amount, currency),
@@ -304,14 +303,14 @@ export default function ExpenseForm({
 
       <button
         type="submit"
-        disabled={!canSubmit || offline}
+        disabled={!canSubmit}
         className="mt-2 h-12 w-full rounded-2xl bg-sky-deep text-base font-semibold text-white transition-opacity active:opacity-80 disabled:opacity-40"
       >
         {submitLabel}
       </button>
       {offline && (
         <p role="status" className="-mt-2 text-center text-sm text-ink-muted">
-          인터넷이 끊겨서 지금은 저장할 수 없어요. 쓰던 내용은 그대로 있고, 연결되면 저장할 수 있어요.
+          지금은 인터넷이 끊겨 있어요. 저장하면 이 폰에 먼저 보이고, 연결되면 자동으로 올라가요.
         </p>
       )}
     </form>

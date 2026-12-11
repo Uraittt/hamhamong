@@ -19,8 +19,10 @@ export default function SaveErrorToast() {
   return (
     <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] z-[60] mx-auto max-w-[480px] px-5">
       <div
-        role="alert"
-        className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-red-600 px-4 py-2 text-sm text-white shadow-lg"
+        role={error.tone === "error" ? "alert" : "status"}
+        className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl px-4 py-2 text-sm text-white shadow-lg ${
+          error.tone === "error" ? "bg-red-600" : "bg-sky-deep"
+        }`}
       >
         <span>
           <span className="font-semibold">{error.message}</span>

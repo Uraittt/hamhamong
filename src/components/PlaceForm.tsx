@@ -58,12 +58,11 @@ export default function PlaceForm({
   const mapUrl = mapText.trim() === "" ? "" : extractUrl(mapText);
   const mapError = mapUrl === null;
   const canSubmit = name.trim() !== "" && category !== null && !mapError;
-  // 인터넷이 끊기면 저장 버튼만 잠가요 (쓰던 내용은 그대로)
+  // 인터넷이 끊겨도 저장은 돼요(연결되면 서버로). 장소 검색만 쉬어요
   const { offline } = useConnection();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (offline) return;
     if (!canSubmit) return;
     onSubmit({
       day,
@@ -89,7 +88,12 @@ export default function PlaceForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-      {hasKey(searchProvider) && (
+      {hasKey(searchProvider) && offline && (
+        <p role="status" className="rounded-2xl bg-cloud px-4 py-3 text-sm text-ink-muted">
+          인터넷이 끊겨서 장소 검색은 쉬어요. 이름을 직접 적어 저장하면 연결된 뒤 함께 올라가요.
+        </p>
+      )}
+      {hasKey(searchProvider) && !offline && (
         <div className="flex flex-col gap-2">
           <span className="text-sm font-semibold">
             장소 검색 <span className="font-normal text-ink-muted">(고르면 아래 칸이 자동으로 채워져요)</span>
@@ -278,14 +282,14 @@ export default function PlaceForm({
 
       <button
         type="submit"
-        disabled={!canSubmit || offline}
+        disabled={!canSubmit}
         className="mt-2 h-12 w-full rounded-2xl bg-sky-deep text-base font-semibold text-white transition-opacity active:opacity-80 disabled:opacity-40"
       >
         {submitLabel}
       </button>
       {offline && (
         <p role="status" className="-mt-2 text-center text-sm text-ink-muted">
-          인터넷이 끊겨서 지금은 저장할 수 없어요. 쓰던 내용은 그대로 있고, 연결되면 저장할 수 있어요.
+          지금은 인터넷이 끊겨 있어요. 저장하면 이 폰에 먼저 보이고, 연결되면 자동으로 올라가요.
         </p>
       )}
     </form>

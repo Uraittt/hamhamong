@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Place, PlaceCategory } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { canEdit, deletePlace, movePlace } from "@/lib/storage";
+import { deletePlace, movePlace } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 import { statusOnWeekday } from "@/lib/hours";
 
@@ -64,7 +64,7 @@ export default function PlaceCard({
   );
 
   const handleDelete = () => {
-    if (canEdit() && window.confirm(`'${place.name}'을(를) 일정에서 삭제할까요?`)) deletePlace(place.id);
+    if (window.confirm(`'${place.name}'을(를) 일정에서 삭제할까요?`)) deletePlace(place.id);
   };
 
   return (

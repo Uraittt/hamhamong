@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { ExchangeRate, Expense } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
 import { EXPENSE_ICONS } from "@/components/ExpenseForm";
-import { canEdit, deleteExpense } from "@/lib/storage";
+import { deleteExpense } from "@/lib/storage";
 import { formatMoney, toKrw } from "@/lib/money";
 import { useLongPress } from "@/lib/useLongPress";
 
@@ -66,7 +66,7 @@ export default function ExpenseRow({
             label: "삭제",
             danger: true,
             onSelect: () => {
-              if (canEdit() && window.confirm(`'${expense.title}' 지출을 삭제할까요?`)) deleteExpense(expense.id);
+              if (window.confirm(`'${expense.title}' 지출을 삭제할까요?`)) deleteExpense(expense.id);
             },
           },
         ]}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ChecklistItem } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
 import { coupangSearchUrl, openCoupangSearch, shoppingKeyword } from "@/lib/shopping";
-import { canEdit, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
+import { deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 
 type Props = {
@@ -162,7 +162,7 @@ export default function ChecklistItemRow({ item, assignee }: Props) {
             label: "삭제",
             danger: true,
             onSelect: () => {
-              if (canEdit() && window.confirm(`'${item.text}'을(를) 준비물에서 삭제할까요?`)) deleteChecklistItem(item.id);
+              if (window.confirm(`'${item.text}'을(를) 준비물에서 삭제할까요?`)) deleteChecklistItem(item.id);
             },
           },
         ]}

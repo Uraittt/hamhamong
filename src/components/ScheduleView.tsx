@@ -9,7 +9,7 @@ import MoveDaySheet from "@/components/MoveDaySheet";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { canEdit, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import { getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
 import { useDragReorder } from "@/lib/useDragReorder";
 import { dayColor, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
@@ -244,7 +244,7 @@ export default function ScheduleView() {
                           places.length > 1
                             ? {
                                 onPointerDown: (e) => {
-                                  if (canEdit()) drag.handlers.start(e, day, place.id);
+                                  drag.handlers.start(e, day, place.id);
                                 },
                                 onPointerMove: drag.handlers.move,
                                 onPointerEnd: drag.handlers.end,
