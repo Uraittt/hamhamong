@@ -79,7 +79,7 @@ export default function PlaceCard({
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
-      {/* 한 줄 카드: [번호] [아이콘] 이름 · 영업 점 · 메모 표시 ... [⋮] [≡] (시간은 수정 화면에서) */}
+      {/* 한 줄 카드: [번호] [아이콘] 이름 · 휴무 · 메모 표시 ... [⋮] [≡] (시간은 수정 화면에서) */}
       <button
         type="button"
         {...press}
@@ -100,18 +100,12 @@ export default function PlaceCard({
         </span>
         <span className="sr-only">{place.category}</span>
         <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
-        {status &&
-          (status.open ? (
-            // 그날 영업: 초록 점 (시간은 수정 화면에서)
-            <span title={status.text} className="h-2 w-2 shrink-0 rounded-full bg-green-600">
-              <span className="sr-only">{status.text}</span>
-            </span>
-          ) : (
-            // 그날 쉬는 날: 놓치면 안 되니 글자로
-            <span title={status.text} className="shrink-0 rounded-full bg-red-50 px-1.5 text-xs font-bold text-red-500">
-              휴무<span className="sr-only"> ({status.text})</span>
-            </span>
-          ))}
+        {status && !status.open && (
+          // 그날 쉬는 날만 표시: 놓치면 안 되니 글자로 (여는 날은 아무 표시 없음)
+          <span title={status.text} className="shrink-0 rounded-full bg-red-50 px-1.5 text-xs font-bold text-red-500">
+            휴무<span className="sr-only"> ({status.text})</span>
+          </span>
+        )}
         {place.memo && (
           <span title={place.memo} className="shrink-0 text-xs text-ink-muted/70">
             <span aria-hidden>📝</span>
