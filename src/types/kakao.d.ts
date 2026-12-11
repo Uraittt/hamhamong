@@ -18,6 +18,7 @@ declare namespace kakao.maps {
   class Map {
     constructor(container: HTMLElement, options: { center: LatLng; level?: number });
     setCenter(latlng: LatLng): void;
+    panTo(latlng: LatLng): void; // 부드럽게 이동
     setLevel(level: number): void;
     setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void;
     relayout(): void;

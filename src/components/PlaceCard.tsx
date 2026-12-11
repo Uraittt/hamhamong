@@ -57,6 +57,8 @@ export default function PlaceCard({
   return (
     <li
       id={`place-${place.id}`}
+      data-place-id={place.id}
+      data-located={place.lat !== undefined && place.lng !== undefined ? "" : undefined}
       className={`relative scroll-mt-24 rounded-3xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)] transition-shadow ${
         highlighted ? "ring-2 ring-sky-brand" : ""
       }`}

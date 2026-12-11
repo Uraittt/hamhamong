@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import MapStatus from "@/components/map/MapStatus";
-import { groupByDay, type MapViewProps } from "@/components/map/types";
+import { fitPadding, focusPosition, groupByDay, type MapViewProps } from "@/components/map/types";
 import { loadKakaoMaps } from "@/lib/maps/loadKakao";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 
@@ -16,6 +16,7 @@ function fitKakaoMap(
   map: kakao.maps.Map,
   positions: [number, number][],
   fallback: MapViewProps["fallback"],
+  padding: number,
 ) {
   // 확대 단계를 먼저 바꾸고 중심을 맞춤 (반대로 하면 확대하면서 중심이 밀릴 수 있어요)
   if (positions.length === 0) {
@@ -27,12 +28,12 @@ function fitKakaoMap(
   } else {
     const bounds = new kakao.maps.LatLngBounds();
     positions.forEach(([lat, lng]) => bounds.extend(new kakao.maps.LatLng(lat, lng)));
-    map.setBounds(bounds, 40, 40, 40, 40);
+    map.setBounds(bounds, padding, padding, padding, padding);
   }
 }
 
 // 국내 여행용 카카오 지도
-export default function KakaoMapView({ points, fallback, selectedId, onSelect }: MapViewProps) {
+export default function KakaoMapView({ points, fallback, selectedId, focusId, onSelect }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -104,26 +105,44 @@ export default function KakaoMapView({ points, fallback, selectedId, onSelect }:
     };
   }, [status, pointsKey, selectedId]);
 
-  // 3) 모든 핀이 보이게 화면 맞추기 (위치가 바뀔 때, 지도 칸 크기가 바뀔 때)
+  // 3) 화면 맞추기
+  // - 목록에서 보고 있는 장소가 있으면 그 핀으로 부드럽게 이동, 없으면 모든 핀이 보이게
+  // - 지도 칸 크기가 바뀔 때(접기/펼치기)도 다시 맞춤
   const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
+  const focusKey = JSON.stringify(focusPosition(points, focusId));
   useEffect(() => {
     const map = mapRef.current;
     const container = containerRef.current;
     if (status !== "ready" || !map || !container) return;
     const positions: [number, number][] = JSON.parse(positionsKey);
+    const focus: [number, number] | null = JSON.parse(focusKey);
 
     const fallbackNow = getFallback();
 
-    const fit = () => {
+    const place = (smooth: boolean) => {
       // 카카오 지도는 만들 때의 칸 크기를 기억해서, 크기가 바뀌면 중심이 어긋나요 → 다시 재기
       map.relayout();
-      fitKakaoMap(map, positions, fallbackNow);
+      if (focus) {
+        const target = new kakao.maps.LatLng(focus[0], focus[1]);
+        if (smooth) map.panTo(target);
+        else map.setCenter(target);
+      } else {
+        fitKakaoMap(map, positions, fallbackNow, fitPadding(container));
+      }
     };
-    fit();
-    const observer = new ResizeObserver(fit);
+    place(true);
+    // 칸 크기가 바뀔 때 (처음 관찰을 시작할 때 한 번 불리는 것은 건너뜀)
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      place(false);
+    });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [status, positionsKey]);
+  }, [status, positionsKey, focusKey]);
 
   return (
     <>
