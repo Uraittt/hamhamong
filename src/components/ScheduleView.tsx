@@ -6,7 +6,7 @@ import CurrentTripNotice from "@/components/CurrentTripNotice";
 import PageHeader from "@/components/PageHeader";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
-import TripMap, { MAP_COLLAPSED_HEIGHT } from "@/components/map/TripMap";
+import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
 import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/storage";
 import { dayColor, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
@@ -143,7 +143,7 @@ export default function ScheduleView() {
         )}
         <div
           ref={stickyRef}
-          className={`sticky top-[var(--top-bar,env(safe-area-inset-top))] z-30 -mx-5 -mt-8 bg-cloud px-5 pt-1 pb-3 ${
+          className={`sticky top-[var(--top-bar,env(safe-area-inset-top))] z-30 -mx-5 -mt-8 bg-cloud px-5 pt-1 pb-6 ${
             scroll.stuck ? "shadow-[0_8px_12px_-10px_rgba(24,119,192,0.35)]" : ""
           }`}
         >
@@ -169,7 +169,7 @@ export default function ScheduleView() {
         </div>
 
         {missingCount > 0 && (
-          <p className="-mt-9 text-xs text-ink-muted">
+          <p className="-mt-12 text-xs text-ink-muted">
             위치 정보가 없는 장소 {missingCount}곳은 지도에 안 보여요. 장소를 눌러 &lsquo;장소 검색&rsquo;으로
             다시 고르면 핀이 생겨요.
           </p>
@@ -253,7 +253,7 @@ export default function ScheduleView() {
         )}
 
         {/* 지도가 접힌 만큼 아래에 빈칸: 페이지 길이가 그대로라서, 짧은 일정에서도 접힘↔펼침이 반복되지 않아요 */}
-        {mapCollapsed && <div aria-hidden className="-mt-8" style={{ height: MAP_COLLAPSED_HEIGHT }} />}
+        {mapCollapsed && <div aria-hidden className="-mt-8" style={{ height: MAP_SHRINK }} />}
       </main>
 
       {/* 거리순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
