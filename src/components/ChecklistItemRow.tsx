@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ChecklistItem } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
+import { coupangSearchUrl, shoppingKeyword } from "@/lib/shopping";
 import { canEdit, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 
@@ -62,6 +63,9 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
     );
   }
 
+  // 아직 안 챙겼고 살 수 있는 물건이면 [🛒 쿠팡에서 찾기] 버튼
+  const keyword = item.checked ? null : shoppingKeyword(item.text);
+
   return (
     <li className="relative rounded-2xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
       <button
@@ -69,7 +73,9 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
         role="checkbox"
         aria-checked={item.checked}
         {...press}
-        className="flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pr-14 pl-4 text-left [-webkit-touch-callout:none]"
+        className={`flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pl-4 text-left [-webkit-touch-callout:none] ${
+          keyword ? "pr-24" : "pr-14"
+        }`}
       >
         <span
           aria-hidden
@@ -89,6 +95,22 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
           {item.text}
         </span>
       </button>
+
+      {keyword && (
+        <a
+          href={coupangSearchUrl(keyword)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${item.text} 쿠팡에서 찾기`}
+          className="absolute top-2 right-[52px] flex h-11 w-11 items-center justify-center rounded-full text-sky-deep active:bg-sky-soft"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="9" cy="20" r="1.4" />
+            <circle cx="18" cy="20" r="1.4" />
+            <path d="M2.5 3.5h2.6l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2l1.6-6.8H6.2" />
+          </svg>
+        </a>
+      )}
 
       <CardMenu
         open={menuOpen}
