@@ -220,7 +220,7 @@ export default function ScheduleView() {
               {places.length === 0 ? (
                 <p className="mb-3 text-sm text-ink-muted">아직 일정이 없어요.</p>
               ) : (
-                <ol className="mb-3 flex flex-col gap-3">
+                <ol className="mb-3 flex flex-col gap-2">
                   {places.map((place, i) => (
                     <Fragment key={place.id}>
                       {/* 앞 장소에서 이 장소까지 거리 (둘 다 위치가 있을 때만) */}
@@ -283,7 +283,7 @@ export default function ScheduleView() {
               여행 날짜를 줄여서 옮겨진 장소예요. 지워지지 않았어요! 장소를 눌러 날짜를 다시 고를 수
               있어요.
             </p>
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-2">
               {unscheduled.map((place) => (
                 <PlaceCard key={place.id} place={place} onMoveDay={() => setMoveId(place.id)} />
               ))}

@@ -72,68 +72,63 @@ export default function PlaceCard({
       id={`place-${place.id}`}
       data-place-id={place.id}
       data-located={place.lat !== undefined && place.lng !== undefined ? "" : undefined}
-      className={`relative scroll-mt-24 rounded-3xl bg-white ${
+      className={`relative scroll-mt-24 rounded-2xl bg-white ${
         drag?.dragging
           ? "z-[35] shadow-[0_12px_28px_rgba(24,119,192,0.28)] ring-2 ring-sky-brand"
           : `shadow-[0_2px_12px_rgba(24,119,192,0.06)] ${highlighted ? "ring-2 ring-sky-brand" : ""}`
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
+      {/* 한 줄 카드: [번호] [아이콘] 이름 · 영업 점 · 메모 표시 ... 시간 [≡] [⋮] */}
       <button
         type="button"
         {...press}
-        className={`flex w-full select-none gap-3 rounded-3xl p-4 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
-          drag && !place.mapUrl ? "min-h-[108px]" : ""
+        className={`flex h-14 w-full select-none items-center gap-1.5 rounded-2xl pl-3 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
+          drag ? "pr-[88px]" : "pr-12"
         }`}
       >
         {number !== undefined && (
           <span
-            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-deep text-sm font-bold text-white"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-deep text-xs font-bold text-white"
             style={color ? { backgroundColor: color } : undefined}
           >
             {number}
           </span>
         )}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${style.chip}`}>
-              {style.icon} {place.category}
+        <span aria-hidden className="shrink-0 text-base">
+          {style.icon}
+        </span>
+        <span className="sr-only">{place.category}</span>
+        <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
+        {status &&
+          (status.open ? (
+            // 그날 영업: 초록 점 (시간은 수정 화면에서)
+            <span title={status.text} className="h-2 w-2 shrink-0 rounded-full bg-green-600">
+              <span className="sr-only">{status.text}</span>
             </span>
-            {place.time && (
-              <span className="text-sm font-semibold text-ink-muted">{place.time}</span>
-            )}
-            {(place.lat === undefined || place.lng === undefined) && (
-              <span className="text-xs text-ink-muted/70">📍 위치 없음</span>
-            )}
-          </div>
-          <h3 className="mt-1 text-base font-bold break-all">{place.name}</h3>
-          {place.memo && (
-            <p className="mt-1 line-clamp-2 text-sm whitespace-pre-line text-ink-muted">
-              {place.memo}
-            </p>
-          )}
-          {status && (
-            <p
-              className={`mt-1 text-sm font-semibold ${status.open ? "text-green-700" : "text-red-500"}`}
-            >
-              {status.open ? "🟢" : "🔴"} {status.text}
-            </p>
-          )}
-        </div>
+          ) : (
+            // 그날 쉬는 날: 놓치면 안 되니 글자로
+            <span title={status.text} className="shrink-0 rounded-full bg-red-50 px-1.5 text-xs font-bold text-red-500">
+              휴무<span className="sr-only"> ({status.text})</span>
+            </span>
+          ))}
+        {place.memo && (
+          <span title={place.memo} className="shrink-0 text-xs text-ink-muted/70">
+            <span aria-hidden>📝</span>
+            <span className="sr-only">메모: {place.memo}</span>
+          </span>
+        )}
+        {(place.lat === undefined || place.lng === undefined) && (
+          // 위치 없음: 줄 그은 핀 (지도에 안 보임)
+          <span title="위치 없음" className="shrink-0 text-ink-muted/50">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M12 21s-6-5.3-6-11a6 6 0 0 1 9.5-4.9M18 10c0 2.4-1 4.6-2.3 6.5M3 3l18 18" />
+            </svg>
+            <span className="sr-only">위치 없음</span>
+          </span>
+        )}
+        <span className="ml-auto shrink-0 pl-1 text-sm font-semibold text-ink-muted">{place.time ?? ""}</span>
       </button>
-
-      {place.mapUrl && (
-        <div className={`px-4 pb-4 ${number !== undefined ? "pl-14" : ""}`}>
-          <a
-            href={place.mapUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 items-center gap-1 rounded-full border border-line px-4 text-sm font-semibold text-sky-deep active:bg-sky-soft"
-          >
-            지도 보기 ↗
-          </a>
-        </div>
-      )}
 
       {drag && (
         // 끌기 손잡이: 여기를 누른 채 움직이면 화면 대신 카드가 움직여요 (touch-none)
@@ -145,7 +140,7 @@ export default function PlaceCard({
           onPointerUp={drag.onPointerEnd}
           onPointerCancel={drag.onPointerEnd}
           onContextMenu={(e) => e.preventDefault()}
-          className={`absolute right-2 bottom-2 flex h-11 w-11 touch-none items-center justify-center rounded-full select-none [-webkit-touch-callout:none] ${
+          className={`absolute top-1.5 right-12 flex h-11 w-9 touch-none items-center justify-center rounded-full select-none [-webkit-touch-callout:none] ${
             drag.dragging ? "cursor-grabbing bg-sky-soft text-sky-deep" : "cursor-grab text-ink-muted/70 active:bg-sky-soft"
           }`}
         >
@@ -161,6 +156,9 @@ export default function PlaceCard({
         label={`${place.name} 설정`}
         items={[
           { label: "수정", href: editHref },
+          ...(place.mapUrl
+            ? [{ label: "지도 보기 ↗", onSelect: () => window.open(place.mapUrl, "_blank", "noopener,noreferrer") }]
+            : []),
           ...(canMove
             ? [
                 { label: "↑ 위로", disabled: isFirst, onSelect: () => movePlace(place.id, -1) },
