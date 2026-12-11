@@ -5,10 +5,10 @@ import MapStatus from "@/components/map/MapStatus";
 import type { MapViewProps } from "@/components/map/types";
 import { loadGoogleMaps, onGoogleAuthFailure } from "@/lib/maps/loadGoogle";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
-import { groupByDay } from "@/components/map/types";
+import { fitPadding, focusPosition, groupByDay } from "@/components/map/types";
 
 // 해외 여행용 구글 지도
-export default function GoogleMapView({ points, fallback, selectedId, onSelect }: MapViewProps) {
+export default function GoogleMapView({ points, fallback, selectedId, focusId, onSelect }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -97,25 +97,51 @@ export default function GoogleMapView({ points, fallback, selectedId, onSelect }
     };
   }, [status, pointsKey, selectedId]);
 
-  // 3) 모든 핀이 보이게 화면 맞추기 (위치가 바뀔 때만 — 핀을 눌렀다고 화면이 움직이지 않게)
+  // 3) 화면 맞추기
+  // - 목록에서 보고 있는 장소가 있으면 그 핀으로 부드럽게 이동 (확대 정도는 그대로)
+  // - 없으면 모든 핀이 보이게
+  // - 지도 칸 크기가 바뀌면(접기/펼치기) 다시 맞춤
+  // 핀을 눌렀을 때는 화면이 움직이지 않아요 (selectedId는 여기 안 씀)
   const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
+  const focusKey = JSON.stringify(focusPosition(points, focusId));
   useEffect(() => {
     const map = mapRef.current;
-    if (status !== "ready" || !map) return;
+    const container = containerRef.current;
+    if (status !== "ready" || !map || !container) return;
     const positions: [number, number][] = JSON.parse(positionsKey);
-    if (positions.length === 0) {
-      const f = getFallback();
-      map.setCenter(f.center);
-      map.setZoom(f.wide ? 3 : 12);
-    } else if (positions.length === 1) {
-      map.setCenter({ lat: positions[0][0], lng: positions[0][1] });
-      map.setZoom(15);
-    } else {
-      const bounds = new google.maps.LatLngBounds();
-      positions.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
-      map.fitBounds(bounds, 40);
-    }
-  }, [status, positionsKey]);
+    const focus: [number, number] | null = JSON.parse(focusKey);
+
+    const fitAll = () => {
+      if (positions.length === 0) {
+        const f = getFallback();
+        map.setCenter(f.center);
+        map.setZoom(f.wide ? 3 : 12);
+      } else if (positions.length === 1) {
+        map.setCenter({ lat: positions[0][0], lng: positions[0][1] });
+        map.setZoom(15);
+      } else {
+        const bounds = new google.maps.LatLngBounds();
+        positions.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
+        map.fitBounds(bounds, fitPadding(container));
+      }
+    };
+
+    if (focus) map.panTo({ lat: focus[0], lng: focus[1] });
+    else fitAll();
+
+    // 칸 크기가 바뀔 때 (처음 관찰을 시작할 때 한 번 불리는 것은 건너뜀)
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      if (focus) map.setCenter({ lat: focus[0], lng: focus[1] });
+      else fitAll();
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [status, positionsKey, focusKey]);
 
   return (
     <>

@@ -6,12 +6,13 @@ import CurrentTripNotice from "@/components/CurrentTripNotice";
 import PageHeader from "@/components/PageHeader";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
-import TripMap from "@/components/map/TripMap";
+import TripMap, { MAP_COLLAPSED_HEIGHT } from "@/components/map/TripMap";
 import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/storage";
 import { dayColor, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
-import { dayWeekday, formatDateRange, formatDayDate, formatDuration, tripDayCount } from "@/lib/date";
+import { dayWeekday, formatDateRange, formatDayDate, formatDuration, todayTripDay, tripDayCount } from "@/lib/date";
+import { useScheduleScroll } from "@/lib/useScheduleScroll";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
 const UNDO_MS = 5000; // 거리순 정렬 후 [되돌리기]를 보여주는 시간
@@ -25,6 +26,14 @@ export default function ScheduleView() {
   const trip = data ? getCurrentTrip(data) : null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 맨 위 고정 영역(Day 버튼 + 지도)과 스크롤 따라가기
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const scroll = useScheduleScroll(stickyRef, trip !== null, data);
+  // 맨 위에 있을 때 보여줄 Day: 버튼으로 고른 Day (여행마다 따로) → 없으면 오늘의 Day → Day 1
+  const [pickedDay, setPickedDay] = useState<{ tripId: string; day: number } | null>(null);
+  // 붙어 있는 동안 [지도 크게]를 눌렀는지 (몇 번째로 붙었을 때 눌렀는지 기억 → 맨 위로 가면 저절로 초기화)
+  const [expandedAt, setExpandedAt] = useState<number | null>(null);
 
   // 지도에서 핀을 누르면: 이름표 표시 + 아래 목록의 그 카드로 스크롤 + 잠깐 강조
   const handlePinSelect = (id: string) => {
@@ -80,6 +89,17 @@ export default function ScheduleView() {
 
   const provider = mapProviderFor(trip);
   const dayCount = tripDayCount(trip.startDate, trip.endDate);
+  const topDay =
+    pickedDay?.tripId === trip.id ? pickedDay.day : (todayTripDay(trip.startDate, trip.endDate) ?? 1);
+  // 여행 기간을 줄여서 고른 Day가 없어졌으면 마지막 Day로
+  const activeDay = Math.min(scroll.stuck && scroll.day !== null ? scroll.day : topDay, dayCount);
+  const mapExpanded = scroll.stuck && expandedAt === scroll.stuckCount;
+  const mapCollapsed = scroll.stuck && !mapExpanded;
+
+  const handleDayPick = (day: number) => {
+    setPickedDay({ tripId: trip.id, day });
+    scroll.goToDay(day);
+  };
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);
   // 여행 기간보다 뒤 날짜에 있는 장소 = 날짜 미정
   const unscheduled = data.places
@@ -106,31 +126,60 @@ export default function ScheduleView() {
         subtitle={`${trip.city} · ${formatDateRange(trip.startDate, trip.endDate)} · ${formatDuration(trip.startDate, trip.endDate)}`}
       />
       <main className="flex flex-col gap-8 px-5 pb-8">
-        <div className="-mt-4 flex flex-col gap-2">
-          <Link
-            href="/"
-            className="flex h-11 items-center self-start text-sm font-semibold text-sky-deep"
-          >
-            다른 여행 보기 ›
-          </Link>
+        <Link
+          href="/"
+          className="-mt-4 flex h-11 items-center self-start text-sm font-semibold text-sky-deep"
+        >
+          다른 여행 보기 ›
+        </Link>
 
+        {/* 맨 위 고정 영역: 목록을 내려도 Day 버튼과 지도가 화면 위에 붙어 있음 (지도는 작게 접힘) */}
+        {scroll.stuck && (
+          // 아이폰 노치(상태 표시줄) 자리 가리기
+          <div
+            aria-hidden
+            className="fixed inset-x-0 top-0 z-30 mx-auto h-[var(--top-bar,env(safe-area-inset-top))] max-w-[480px] bg-cloud"
+          />
+        )}
+        <div
+          ref={stickyRef}
+          className={`sticky top-[var(--top-bar,env(safe-area-inset-top))] z-30 -mx-5 -mt-8 bg-cloud px-5 pt-1 pb-3 ${
+            scroll.stuck ? "shadow-[0_8px_12px_-10px_rgba(24,119,192,0.35)]" : ""
+          }`}
+        >
           <TripMap
-            // 다른 여행으로 바꾸면 Day 선택도 새로 (그 여행의 Day 1 / 오늘의 Day부터)
-            key={trip.id}
             trip={trip}
             dayCount={dayCount}
             points={points}
-            missingCount={missingCount}
+            activeDay={activeDay}
+            onDayPick={handleDayPick}
             selectedId={selectedId}
+            focusId={scroll.stuck ? scroll.focusId : null}
             onSelect={handlePinSelect}
+            collapsed={mapCollapsed}
+            toggle={
+              scroll.stuck
+                ? {
+                    expanded: mapExpanded,
+                    onToggle: () => setExpandedAt(mapExpanded ? null : scroll.stuckCount),
+                  }
+                : undefined
+            }
           />
         </div>
+
+        {missingCount > 0 && (
+          <p className="-mt-9 text-xs text-ink-muted">
+            위치 정보가 없는 장소 {missingCount}곳은 지도에 안 보여요. 장소를 눌러 &lsquo;장소 검색&rsquo;으로
+            다시 고르면 핀이 생겨요.
+          </p>
+        )}
 
         {days.map((day) => {
           const places = getDayPlaces(data, trip.id, day);
           const locatedCount = places.filter((p) => p.lat !== undefined && p.lng !== undefined).length;
           return (
-            <section key={day} aria-labelledby={`day-${day}`}>
+            <section key={day} aria-labelledby={`day-${day}`} data-day-section={day}>
               <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
                 <h2 id={`day-${day}`} className="flex items-center gap-2">
                   {/* 지도의 핀·경로선과 같은 색 */}
@@ -202,6 +251,9 @@ export default function ScheduleView() {
             </ul>
           </section>
         )}
+
+        {/* 지도가 접힌 만큼 아래에 빈칸: 페이지 길이가 그대로라서, 짧은 일정에서도 접힘↔펼침이 반복되지 않아요 */}
+        {mapCollapsed && <div aria-hidden className="-mt-8" style={{ height: MAP_COLLAPSED_HEIGHT }} />}
       </main>
 
       {/* 거리순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
