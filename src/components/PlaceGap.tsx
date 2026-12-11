@@ -1,6 +1,7 @@
 import type { Place } from "@/types/trip";
 import type { MapProvider } from "@/lib/maps/config";
 import { formatDistance, legBetween } from "@/lib/geo";
+import { uberUrl } from "@/lib/uber";
 import { directionsUrl, googlePlaceIdFrom, openDirections, type Spot } from "@/lib/maps/directions";
 
 type PlaceGapProps = {
@@ -10,7 +11,7 @@ type PlaceGapProps = {
   color: string; // 그날 Day 색 (점선 색)
 };
 
-// 일정표에서 카드와 카드 사이: "┊ 1.2km · 걸어서 약 20분 · 길찾기"
+// 일정표에서 카드와 카드 사이: "┊ 1.2km · 걸어서 약 20분 · 길찾기   🚕 우버"
 // 둘 중 하나라도 위치가 없으면 아무것도 안 그림
 export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
   const leg = legBetween(from, to);
@@ -26,7 +27,7 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
   const href = directionsUrl(provider, start, end, walkable);
 
   return (
-    <li className="-my-1.5 list-none">
+    <li className="-my-1.5 flex list-none items-center">
       <a
         href={href}
         target="_blank"
@@ -37,7 +38,7 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
           openDirections(provider, start, end, walkable);
         }}
         aria-label={`${from.name}에서 ${to.name}까지 직선거리 ${distance}${walk ? `, ${walk}` : ""}. 길찾기 열기`}
-        className="flex min-h-11 items-center gap-3 rounded-2xl pl-[23px] text-sm text-ink-muted active:bg-sky-soft"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl pl-[23px] text-sm text-ink-muted active:bg-sky-soft"
       >
         {/* 순서 번호 동그라미 아래로 이어지는 점선 */}
         <span aria-hidden className="h-8 border-l-2 border-dashed" style={{ borderColor: color }} />
@@ -46,6 +47,16 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
           {walk && <span> · {walk}</span>}
           <span className="font-semibold text-sky-deep"> · 길찾기 ›</span>
         </span>
+      </a>
+      {/* 우버: 출발지는 지금 내 위치, 도착지는 이 장소 */}
+      <a
+        href={uberUrl(end)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`우버로 ${to.name}까지 가기 (출발지는 현재 위치)`}
+        className="flex min-h-11 shrink-0 items-center rounded-2xl px-3 text-sm font-semibold text-ink active:bg-sky-soft"
+      >
+        <span aria-hidden>🚕</span>&nbsp;우버
       </a>
     </li>
   );
