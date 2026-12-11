@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import BottomTabBar from "@/components/BottomTabBar";
+import AiChatButton from "@/components/ai/AiChatButton";
 import LoginScreen from "@/components/auth/LoginScreen";
 import NameScreen from "@/components/auth/NameScreen";
 import AuthMessage from "@/components/auth/AuthMessage";
@@ -172,6 +173,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{ user: session.user, displayName: profile.displayName }}>
       <OfflineBanner />
       {children}
+      <AiChatButton />
       <SaveErrorToast />
       <Suspense>
         <BottomTabBar />
