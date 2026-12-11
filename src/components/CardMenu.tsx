@@ -15,11 +15,13 @@ type CardMenuProps = {
   onOpenChange: (open: boolean) => void;
   label: string; // 화면 읽기 프로그램용 이름 (예: "오사카 여행 설정")
   items: CardMenuItem[];
+  shifted?: boolean; // 오른쪽 끝에 다른 버튼(끌기 손잡이)이 있으면 한 칸 왼쪽으로
 };
 
 // 카드 오른쪽 위 점 3개 버튼 + 아래로 펼쳐지는 메뉴
 // (카드를 감싸는 요소에 className="relative"가 있어야 위치가 맞아요)
-export default function CardMenu({ open, onOpenChange, label, items }: CardMenuProps) {
+export default function CardMenu({ open, onOpenChange, label, items, shifted = false }: CardMenuProps) {
+  const right = shifted ? "right-11" : "right-2";
   const close = () => onOpenChange(false);
 
   return (
@@ -30,7 +32,7 @@ export default function CardMenu({ open, onOpenChange, label, items }: CardMenuP
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
-        className="absolute top-2 right-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-muted active:bg-sky-soft"
+        className={`absolute top-2 ${right} flex h-11 w-11 items-center justify-center rounded-full text-ink-muted active:bg-sky-soft`}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <circle cx="12" cy="5" r="2" />
@@ -45,7 +47,7 @@ export default function CardMenu({ open, onOpenChange, label, items }: CardMenuP
           <div className="fixed inset-0 z-40" aria-hidden onClick={close} />
           <ul
             role="menu"
-            className="absolute top-12 right-2 z-50 w-max min-w-36 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-lg"
+            className={`absolute top-12 ${right} z-50 w-max min-w-36 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-lg`}
           >
             {items.map((item) => {
               const color = item.danger

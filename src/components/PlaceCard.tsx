@@ -79,7 +79,7 @@ export default function PlaceCard({
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
-      {/* 한 줄 카드: [번호] [아이콘] 이름 · 영업 점 · 메모 표시 ... 시간 [≡] [⋮] */}
+      {/* 한 줄 카드: [번호] [아이콘] 이름 · 영업 점 · 메모 표시 ... [⋮] [≡] (시간은 수정 화면에서) */}
       <button
         type="button"
         {...press}
@@ -127,7 +127,6 @@ export default function PlaceCard({
             <span className="sr-only">위치 없음</span>
           </span>
         )}
-        <span className="ml-auto shrink-0 pl-1 text-sm font-semibold text-ink-muted">{place.time ?? ""}</span>
       </button>
 
       {drag && (
@@ -140,7 +139,7 @@ export default function PlaceCard({
           onPointerUp={drag.onPointerEnd}
           onPointerCancel={drag.onPointerEnd}
           onContextMenu={(e) => e.preventDefault()}
-          className={`absolute top-1.5 right-12 flex h-11 w-9 touch-none items-center justify-center rounded-full select-none [-webkit-touch-callout:none] ${
+          className={`absolute top-1.5 right-2 flex h-11 w-9 touch-none items-center justify-center rounded-full select-none [-webkit-touch-callout:none] ${
             drag.dragging ? "cursor-grabbing bg-sky-soft text-sky-deep" : "cursor-grab text-ink-muted/70 active:bg-sky-soft"
           }`}
         >
@@ -154,6 +153,7 @@ export default function PlaceCard({
         open={menuOpen}
         onOpenChange={setMenuOpen}
         label={`${place.name} 설정`}
+        shifted={!!drag}
         items={[
           { label: "수정", href: editHref },
           ...(place.mapUrl
