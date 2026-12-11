@@ -1,7 +1,7 @@
 import type { Place } from "@/types/trip";
 import type { MapProvider } from "@/lib/maps/config";
 import { formatDistance, legBetween } from "@/lib/geo";
-import { directionsUrl } from "@/lib/maps/directions";
+import { directionsUrl, googlePlaceIdFrom, openDirections, type Spot } from "@/lib/maps/directions";
 
 type PlaceGapProps = {
   from: Place;
@@ -20,12 +20,10 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
 
   const distance = formatDistance(leg.km);
   const walk = leg.walkMinutes !== null ? `걸어서 약 ${leg.walkMinutes}분` : null;
-  const href = directionsUrl(
-    provider,
-    { name: from.name, lat: from.lat, lng: from.lng },
-    { name: to.name, lat: to.lat, lng: to.lng },
-    leg.walkMinutes !== null,
-  );
+  const walkable = leg.walkMinutes !== null;
+  const start: Spot = { name: from.name, lat: from.lat, lng: from.lng, googlePlaceId: googlePlaceIdFrom(from.mapUrl) };
+  const end: Spot = { name: to.name, lat: to.lat, lng: to.lng, googlePlaceId: googlePlaceIdFrom(to.mapUrl) };
+  const href = directionsUrl(provider, start, end, walkable);
 
   return (
     <li className="-my-1.5 list-none">
@@ -33,6 +31,11 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(e) => {
+          // 국내는 휴대폰이면 카카오맵 앱을 먼저 열어요 (앱에서 돌아왔을 때 흰 화면이 남지 않게)
+          e.preventDefault();
+          openDirections(provider, start, end, walkable);
+        }}
         aria-label={`${from.name}에서 ${to.name}까지 직선거리 ${distance}${walk ? `, ${walk}` : ""}. 길찾기 열기`}
         className="flex min-h-11 items-center gap-3 rounded-2xl pl-[29px] text-sm text-ink-muted active:bg-sky-soft"
       >

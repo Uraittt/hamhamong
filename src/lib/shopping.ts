@@ -1,3 +1,5 @@
+import { openAppOrWeb } from "@/lib/openApp";
+
 // 준비물 [구매] 버튼: 쿠팡 검색 결과 주소 만들기 (API 키·서버 없이 검색 화면을 새 창으로 열기)
 
 // 살 수 없는 준비물 (이 낱말이 들어 있으면 구매 버튼을 숨김)
@@ -26,43 +28,7 @@ export function coupangAppUrl(keyword: string): string {
   return `coupang://search?q=${encodeURIComponent(keyword)}`;
 }
 
-// 휴대폰인지 (아이패드는 PC처럼 보고해서 터치 지원 여부로도 확인)
-function isMobile(): boolean {
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
-  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
-}
-
-/**
- * 쿠팡에서 검색하기.
- * 휴대폰: 먼저 쿠팡 앱을 열어 보고, 1.5초 안에 앱으로 넘어가지 않으면(앱이 없으면) 웹 검색 화면을 열어요.
- * PC: 바로 웹 검색 화면을 새 창으로 열어요.
- */
+/** 쿠팡에서 검색하기: 휴대폰은 쿠팡 앱 먼저, 안 되면 웹 (openApp.ts) */
 export function openCoupangSearch(keyword: string) {
-  const webUrl = coupangSearchUrl(keyword);
-  const openWeb = () => {
-    const w = window.open(webUrl, "_blank");
-    if (w) w.opener = null;
-    else window.location.href = webUrl; // 새 창이 막히면 지금 창에서 열기
-  };
-  if (!isMobile()) {
-    openWeb();
-    return;
-  }
-  // 쿠팡 앱으로 넘어가서 이 화면이 가려지면, 웹은 열지 않아요
-  const cancel = () => {
-    if (document.visibilityState === "hidden") stop();
-  };
-  const stop = () => {
-    window.clearTimeout(timer);
-    document.removeEventListener("visibilitychange", cancel);
-    window.removeEventListener("pagehide", stop);
-  };
-  const timer = window.setTimeout(() => {
-    stop();
-    openWeb();
-  }, 1500);
-  document.addEventListener("visibilitychange", cancel);
-  window.addEventListener("pagehide", stop);
-  window.location.href = coupangAppUrl(keyword);
+  openAppOrWeb(coupangAppUrl(keyword), coupangSearchUrl(keyword));
 }
