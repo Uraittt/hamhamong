@@ -1,5 +1,5 @@
 -- =====================================================================
--- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 1.1)
+-- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 1.4)
 --
 -- 이미 0.7로 만든 프로젝트는 이 파일 대신 supabase/migrations/ 의 파일을 번호 순서대로 실행해요.
 --
@@ -85,9 +85,20 @@ create table public.checklist_items (
   text       text not null,
   checked    boolean not null default false,
   assignee   uuid references auth.users (id) on delete set null,  -- 담당자 (비면 안 정함)
+  assign_all boolean not null default false,  -- 담당 = 모두 (각자 체크는 checklist_checks). 08_준비물모두.sql
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+-- '모두' 준비물의 사람별 체크 (한 사람에 한 줄). 08_준비물모두.sql
+create table public.checklist_checks (
+  id         uuid primary key default gen_random_uuid(),
+  item_id    uuid not null references public.checklist_items (id) on delete cascade,
+  trip_id    uuid not null references public.trips (id) on delete cascade,  -- 실시간 구독·보안 규칙용
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (item_id, user_id)
 );
 
 -- 지출
@@ -134,6 +145,7 @@ create index trip_invites_trip_idx    on public.trip_invites (trip_id);
 create index places_trip_idx          on public.places (trip_id, day, sort_order);
 create index checklist_items_trip_idx on public.checklist_items (trip_id, sort_order);
 create index expenses_trip_idx        on public.expenses (trip_id, day, sort_order);
+create index checklist_checks_trip_idx on public.checklist_checks (trip_id);
 
 
 -- ---------------------------------------------------------------------
@@ -231,6 +243,22 @@ create trigger on_member_left_clear_assignee
   after delete on public.trip_members
   for each row execute function public.clear_assignee_on_leave();
 
+-- 멤버가 여행에서 나가면 그 사람의 '모두' 준비물 체크도 지우기
+create function public.clear_checks_on_leave()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from public.checklist_checks
+  where trip_id = old.trip_id and user_id = old.user_id;
+  return old;
+end;
+$$;
+
+create trigger on_member_left_clear_checks
+  after delete on public.trip_members
+  for each row execute function public.clear_checks_on_leave();
+
 -- 초대 링크 미리 보기: 들어가기 전에 "○○ 여행에 함께하기" 화면에 보여줄 정보
 create function public.invite_info(p_code text)
 returns table (
@@ -301,6 +329,7 @@ revoke execute on function public.invite_info(text)      from public, anon;
 revoke execute on function public.join_trip(text)        from public, anon;
 revoke execute on function public.handle_new_user()      from public, anon, authenticated;
 revoke execute on function public.add_trip_owner()       from public, anon, authenticated;
+revoke execute on function public.clear_checks_on_leave() from public, anon, authenticated;
 grant  execute on function public.is_trip_member(uuid)   to authenticated;
 grant  execute on function public.shares_trip_with(uuid) to authenticated;
 grant  execute on function public.invite_info(text)      to authenticated;
@@ -320,6 +349,7 @@ alter table public.checklist_items enable row level security;
 alter table public.expenses        enable row level security;
 alter table public.bank_accounts      enable row level security;
 alter table public.trip_bank_accounts enable row level security;
+alter table public.checklist_checks   enable row level security;
 
 -- 로그인 안 한 사람(anon)은 아무 표도 못 봄. 로그인한 사람(authenticated)만 아래 규칙대로
 revoke all on public.profiles, public.trips, public.trip_members, public.trip_invites,
@@ -330,6 +360,8 @@ grant select, delete on public.trip_members to authenticated;
 grant select, insert, delete on public.trip_invites to authenticated;
 revoke all on public.bank_accounts, public.trip_bank_accounts from anon;
 grant select, insert, update, delete on public.bank_accounts, public.trip_bank_accounts to authenticated;
+revoke all on public.checklist_checks from anon;
+grant select, insert, delete on public.checklist_checks to authenticated;
 
 -- profiles: 내 것 + 같은 여행에 있는 사람 것은 보기, 고치기는 내 것만
 create policy "profiles: 나와 함께하는 사람 보기" on public.profiles
@@ -392,6 +424,22 @@ create policy "expenses: 멤버 전부" on public.expenses
   with check (public.is_trip_member(trip_id));
 
 
+-- checklist_checks: 그 여행 멤버는 보기, 체크·해제는 본인 것만
+create policy "checklist_checks: 멤버 보기" on public.checklist_checks
+  for select to authenticated
+  using (public.is_trip_member(trip_id));
+create policy "checklist_checks: 내 체크 만들기" on public.checklist_checks
+  for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and public.is_trip_member(trip_id)
+    and exists (select 1 from public.checklist_items i where i.id = item_id and i.trip_id = checklist_checks.trip_id)
+  );
+create policy "checklist_checks: 내 체크 지우기" on public.checklist_checks
+  for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+
 -- bank_accounts: 본인 + 나와 같은 여행에 있는 사람은 보기, 고치기는 본인만
 -- trip_bank_accounts: 그 여행 멤버만 보기, 고치기는 본인만
 create policy "bank_accounts: 나와 함께하는 사람 보기" on public.bank_accounts
@@ -427,4 +475,5 @@ create policy "trip_bank_accounts: 내 것 지우기" on public.trip_bank_accoun
 -- ---------------------------------------------------------------------
 
 alter publication supabase_realtime
-  add table public.trips, public.trip_members, public.places, public.checklist_items, public.expenses;
+  add table public.trips, public.trip_members, public.places, public.checklist_items, public.expenses,
+            public.checklist_checks;

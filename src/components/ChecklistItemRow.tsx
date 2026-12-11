@@ -9,12 +9,17 @@ import { useLongPress } from "@/lib/useLongPress";
 
 type Props = {
   item: ChecklistItem;
+  // 체크 칸 표시 (담당이 '모두'면 내 체크). 없으면 준비물 체크
+  checked?: boolean;
+  // 다 챙겨서 흐리게·줄 긋기 ('모두'는 멤버 전원이 챙겼을 때). 없으면 checked와 같아요
+  done?: boolean;
   // 함께하는 사람이 있을 때만: 담당자 이름("나"/"하영", 안 정했으면 null)과 고르기 창 열기
-  assignee?: { label: string | null; onOpen: () => void };
+  // spoken = 화면 읽기용 설명 (예: "모두, 2명 중 1명 챙김")
+  assignee?: { label: string | null; spoken?: string; onOpen: () => void };
 };
 
 // 준비물 한 줄: 누르면 챙김 표시, 담당자 이름표, ⋮/길게 누르기로 수정·삭제
-export default function ChecklistItemRow({ item, assignee }: Props) {
+export default function ChecklistItemRow({ item, checked = item.checked, done = checked, assignee }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
@@ -70,7 +75,7 @@ export default function ChecklistItemRow({ item, assignee }: Props) {
   }
 
   // 아직 안 챙겼고 살 수 있는 물건이면 [돋보기↗] 버튼 (쿠팡 검색)
-  const keyword = item.checked ? null : shoppingKeyword(item.text);
+  const keyword = checked ? null : shoppingKeyword(item.text);
 
   // 오른쪽 버튼들 자리만큼 글자 칸을 비워 둬요: ⋮(56) + 돋보기(44) + 이름표(64)
   // 이름표는 돋보기가 없는 줄에서도 같은 세로줄에 맞춰요
@@ -81,24 +86,24 @@ export default function ChecklistItemRow({ item, assignee }: Props) {
       <button
         type="button"
         role="checkbox"
-        aria-checked={item.checked}
+        aria-checked={checked}
         {...press}
         className={`flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pl-4 text-left [-webkit-touch-callout:none] ${padRight}`}
       >
         <span
           aria-hidden
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
-            item.checked ? "border-sky-deep bg-sky-deep" : "border-line bg-white"
+            checked ? "border-sky-deep bg-sky-deep" : "border-line bg-white"
           }`}
         >
-          {item.checked && (
+          {checked && (
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 12 5 5 9-10" />
             </svg>
           )}
         </span>
         <span
-          className={`min-w-0 text-base break-all ${item.checked ? "text-ink-muted/60 line-through" : "text-ink"}`}
+          className={`min-w-0 text-base break-all ${done ? "text-ink-muted/60 line-through" : "text-ink"}`}
         >
           {item.text}
         </span>
@@ -135,14 +140,16 @@ export default function ChecklistItemRow({ item, assignee }: Props) {
         <button
           type="button"
           onClick={assignee.onOpen}
-          aria-label={`${item.text} 담당자: ${assignee.label ?? "안 정함"}. 바꾸기`}
+          aria-label={`${item.text} 담당자: ${assignee.spoken ?? assignee.label ?? "안 정함"}. 바꾸기`}
           className="absolute top-2 right-24 flex h-11 w-16 items-center justify-center"
         >
           <span
-            className={`max-w-full truncate rounded-full px-2.5 py-1 text-xs font-semibold ${
+            className={`max-w-full truncate rounded-full py-1 text-xs font-semibold tabular-nums ${
+              assignee.spoken ? "px-2" : "px-2.5"
+            } ${
               assignee.label === null
                 ? "border border-dashed border-line text-ink-muted/70"
-                : item.checked
+                : done
                   ? "bg-cloud text-ink-muted/70"
                   : "bg-sky-soft text-sky-deep"
             }`}

@@ -1,6 +1,6 @@
 // 여행을 함께하는 사람들: 순서 정하기, 화면에 보일 이름
 
-import type { AppData, TripMember } from "@/types/trip";
+import type { AppData, ChecklistItem, TripMember } from "@/types/trip";
 
 /** 아직 아무도 안 들어온 여행에서 쓰던 이름 (1단계 가계부의 "하영") */
 export const LEGACY_PARTNER = "하영";
@@ -53,6 +53,38 @@ export function personLabel(data: AppData, tripId: string, key: string): string 
 export function checklistAssignee(data: AppData, tripId: string, assignee: string | undefined): string | null {
   if (!assignee) return null;
   return data.members.some((m) => m.tripId === tripId && m.userId === assignee) ? assignee : null;
+}
+
+/** 준비물 담당 "모두"를 나타내는 값 (계정 id는 UUID라서 겹치지 않아요) */
+export const ASSIGN_ALL = "all";
+
+/** 준비물 담당: 멤버 계정 id, ASSIGN_ALL(모두), null(안 정함) */
+export function checklistOwner(data: AppData, item: ChecklistItem): string | null {
+  return item.assignAll ? ASSIGN_ALL : checklistAssignee(data, item.tripId, item.assignee);
+}
+
+/**
+ * 준비물 한 개를 누가 얼마나 챙겼는지.
+ * - mine: 내 담당인지 (담당이 '모두'면 멤버 모두에게 내 담당)
+ * - myChecked: 내가 챙겼는지 ('모두'는 내 체크, 아니면 준비물 체크)
+ * - done: 다 챙겼는지 ('모두'는 지금 멤버 전원이 체크해야)
+ * - count/total: '모두'일 때 챙긴 사람 수 / 멤버 수
+ */
+export function checklistProgress(data: AppData, item: ChecklistItem) {
+  if (!item.assignAll) {
+    const owner = checklistAssignee(data, item.tripId, item.assignee);
+    return { mine: owner === data.me, myChecked: item.checked, done: item.checked, count: 0, total: 0 };
+  }
+  const memberIds = getTripMembers(data, item.tripId).map((m) => m.userId);
+  const checkedBy = new Set(data.checks.filter((k) => k.itemId === item.id).map((k) => k.userId));
+  const count = memberIds.filter((id) => checkedBy.has(id)).length;
+  return {
+    mine: true,
+    myChecked: checkedBy.has(data.me),
+    done: memberIds.length > 0 && count === memberIds.length,
+    count,
+    total: memberIds.length,
+  };
 }
 
 /** 멤버 명단 한 줄 표시: "나, 하영" */

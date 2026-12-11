@@ -1,20 +1,23 @@
 "use client";
 
+import { ASSIGN_ALL } from "@/lib/people";
 import type { TripMember } from "@/types/trip";
 
 type Props = {
   itemText: string; // 준비물 이름 (창 위에 보여줌)
   members: TripMember[]; // 나 → 들어온 순서
   labelOf: (userId: string) => string; // "나" / "하영"
-  current: string | null; // 지금 담당자 (없으면 null)
-  onPick: (userId: string | null) => void;
+  current: string | null; // 지금 담당자 (ASSIGN_ALL = 모두, 없으면 null)
+  allowAll: boolean; // '모두'를 보여줄지 (08_준비물모두.sql 실행 전이면 false)
+  onPick: (who: string | null) => void;
   onClose: () => void;
 };
 
-/** 준비물 담당자 고르기: 멤버 중 한 명, 또는 안 정함 */
-export default function AssigneeSheet({ itemText, members, labelOf, current, onPick, onClose }: Props) {
-  const options: { id: string | null; label: string }[] = [
+/** 준비물 담당자 고르기: 멤버 중 한 명, 모두(각자 챙김), 또는 안 정함 */
+export default function AssigneeSheet({ itemText, members, labelOf, current, allowAll, onPick, onClose }: Props) {
+  const options: { id: string | null; label: string; hint?: string }[] = [
     ...members.map((m) => ({ id: m.userId, label: labelOf(m.userId) })),
+    ...(allowAll ? [{ id: ASSIGN_ALL, label: "모두", hint: "각자 챙기고 각자 체크해요" }] : []),
     { id: null, label: "안 정함" },
   ];
 
@@ -51,9 +54,12 @@ export default function AssigneeSheet({ itemText, members, labelOf, current, onP
                     selected ? "border-sky-deep bg-sky-soft/60" : "border-line"
                   }`}
                 >
-                  <span className={`text-base font-bold ${o.id === null ? "text-ink-muted" : ""}`}>{o.label}</span>
+                  <span className="min-w-0">
+                    <span className={`block text-base font-bold ${o.id === null ? "text-ink-muted" : ""}`}>{o.label}</span>
+                    {o.hint && <span className="block text-sm text-ink-muted">{o.hint}</span>}
+                  </span>
                   {selected && (
-                    <svg className="ml-auto text-sky-deep" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <svg className="ml-auto shrink-0 text-sky-deep" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="m5 12 5 5 9-10" />
                     </svg>
                   )}

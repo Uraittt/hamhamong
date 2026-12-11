@@ -70,6 +70,15 @@ export type ChecklistItem = {
   checked: boolean;
   order: number;
   assignee?: string; // 담당자 계정 id (없으면 "안 정함")
+  assignAll?: boolean; // 담당 = 모두. 켜져 있으면 checked 대신 사람마다 체크(ChecklistCheck)
+};
+
+/** '모두' 준비물을 한 사람이 챙겼다는 표시 (한 사람에 하나) */
+export type ChecklistCheck = {
+  id: string;
+  itemId: string; // 어떤 준비물
+  tripId: string;
+  userId: string; // 누가 챙겼는지
 };
 
 /** 여행을 함께하는 사람 한 명 (trip_members + profiles 이름) */
@@ -134,4 +143,6 @@ export type AppData = {
   bankAccounts: BankAccount[]; // 기본 정산 계좌: 내 것 + 함께 여행하는 사람 것
   tripBankAccounts: TripBankAccount[]; // 여행별 받을 계좌 (내 여행들)
   bankReady: boolean; // 정산 계좌 표가 DB에 있는지 (06_정산계좌.sql 실행 전이면 false)
+  checks: ChecklistCheck[]; // '모두' 준비물의 사람별 체크 (내 여행들)
+  checksReady: boolean; // '모두' 담당을 쓸 수 있는지 (08_준비물모두.sql 실행 전이면 false)
 };

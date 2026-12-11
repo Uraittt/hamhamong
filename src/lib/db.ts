@@ -3,6 +3,7 @@
 
 import type {
   BankAccount,
+  ChecklistCheck,
   ChecklistItem,
   ChecklistTemplate,
   ExchangeRate,
@@ -136,6 +137,7 @@ export type ChecklistRow = {
   checked: boolean;
   sort_order: number;
   assignee?: string | null; // 07_준비물담당자.sql 이전 DB에는 이 칸이 없어요
+  assign_all?: boolean; // 08_준비물모두.sql 이전 DB에는 이 칸이 없어요
 };
 
 export function checklistFromRow(r: ChecklistRow): ChecklistItem {
@@ -146,6 +148,7 @@ export function checklistFromRow(r: ChecklistRow): ChecklistItem {
     checked: r.checked,
     order: r.sort_order,
     assignee: r.assignee ?? undefined,
+    assignAll: r.assign_all ? true : undefined,
   };
 }
 
@@ -153,7 +156,18 @@ export function checklistToRow(c: ChecklistItem): ChecklistRow {
   const row: ChecklistRow = { id: c.id, trip_id: c.tripId, text: c.text, checked: c.checked, sort_order: c.order };
   // 담당자가 있을 때만 보내요 (새 준비물은 늘 "안 정함"이라 SQL 실행 전 DB에서도 저장돼요)
   if (c.assignee) row.assignee = c.assignee;
+  if (c.assignAll) row.assign_all = true;
   return row;
+}
+
+export type ChecklistCheckRow = { id: string; item_id: string; trip_id: string; user_id: string };
+
+export function checkFromRow(r: ChecklistCheckRow): ChecklistCheck {
+  return { id: r.id, itemId: r.item_id, tripId: r.trip_id, userId: r.user_id };
+}
+
+export function checkToRow(c: ChecklistCheck): ChecklistCheckRow {
+  return { id: c.id, item_id: c.itemId, trip_id: c.tripId, user_id: c.userId };
 }
 
 // ---------- 지출 ----------

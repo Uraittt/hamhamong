@@ -16,6 +16,7 @@ import type { RealtimeChannel, RealtimePostgresChangesPayload, SupabaseClient } 
 import type {
   AppData,
   BankAccount,
+  ChecklistCheck,
   ChecklistItem,
   ChecklistTemplate,
   ExchangeRate,
@@ -30,8 +31,11 @@ import type {
 } from "@/types/trip";
 import { DEFAULT_CHECKLIST_TEMPLATE } from "@/data/checklistTemplates";
 import { getSupabase } from "@/lib/supabase";
+import { ASSIGN_ALL } from "@/lib/people";
 import {
   bankAccountFromRow,
+  checkFromRow,
+  checkToRow,
   checklistFromRow,
   checklistToRow,
   expenseFromRow,
@@ -44,6 +48,7 @@ import {
   tripFromRow,
   tripToRow,
   type BankAccountRow,
+  type ChecklistCheckRow,
   type ChecklistRow,
   type ExpenseRow,
   type MemberRow,
@@ -151,7 +156,7 @@ class UserFacingError extends Error {}
 // - 다른 폰이 이미 지운 걸 고친 경우는 조용히 건너뛰어요 (고칠 줄이 0개)
 // - 둘이 같은 걸 고쳤으면 서버에 나중에 도착한 쪽이 이겨요
 
-type OfflineTable = "places" | "checklist_items" | "expenses";
+type OfflineTable = "places" | "checklist_items" | "checklist_checks" | "expenses";
 type Op =
   | { kind: "insert"; table: OfflineTable; rows: Record<string, unknown>[] }
   | { kind: "update"; table: OfflineTable; id: string; values: Record<string, unknown> }
@@ -230,8 +235,15 @@ function applyOp(data: AppData, op: Op): AppData {
     return { ...data, places: apply(data.places, placeToRow, (r) => placeFromRow(r as unknown as PlaceRow)) };
   }
   if (op.table === "checklist_items") {
-    const toRow = (c: ChecklistItem) => ({ ...checklistToRow(c), assignee: c.assignee ?? null });
+    const toRow = (c: ChecklistItem) => ({
+      ...checklistToRow(c),
+      assignee: c.assignee ?? null,
+      assign_all: c.assignAll ?? false,
+    });
     return { ...data, checklist: apply(data.checklist, toRow, (r) => checklistFromRow(r as unknown as ChecklistRow)) };
+  }
+  if (op.table === "checklist_checks") {
+    return { ...data, checks: apply(data.checks, checkToRow, (r) => checkFromRow(r as unknown as ChecklistCheckRow)) };
   }
   const memberIdsOf = (tripId: unknown) => data.members.filter((m) => m.tripId === tripId).map((m) => m.userId);
   return {
@@ -456,6 +468,9 @@ export async function loadAppDataOrCache(uid: string): Promise<void> {
       bankAccounts: d.bankAccounts ?? [],
       tripBankAccounts: d.tripBankAccounts ?? [],
       bankReady: d.bankReady ?? false,
+      // '모두' 담당이 생기기 전에 보관한 내용이면 빈 목록으로
+      checks: d.checks ?? [],
+      checksReady: d.checksReady ?? false,
       currentTripId,
     });
     emit();
@@ -550,7 +565,7 @@ export async function loadAppData(uid: string): Promise<void> {
     expenses = (check(e).data as ExpenseRow[]).map((r) => expenseFromRow(r, memberIdsOf(r.trip_id)));
   }
 
-  const bank = await loadBankAccounts(sb, tripIds);
+  const [bank, checks] = await Promise.all([loadBankAccounts(sb, tripIds), loadChecks(sb, tripIds)]);
 
   let currentTripId: string | null = null;
   try {
@@ -579,6 +594,7 @@ export async function loadAppData(uid: string): Promise<void> {
       members,
       checklistTemplate: templateFromDb(profileRes.data?.checklist_template),
       ...bank,
+      ...checks,
     }),
   );
   syncRealtime();
@@ -608,6 +624,20 @@ async function loadBankAccounts(
     tripBankAccounts: (t.data as TripBankAccountRow[]).map(tripBankAccountFromRow),
     bankReady: true,
   };
+}
+
+/**
+ * '모두' 준비물의 사람별 체크 불러오기.
+ * 08_준비물모두.sql을 아직 실행하지 않아 표가 없으면 빈 목록 + '모두' 숨기기 (다른 기능은 그대로)
+ */
+async function loadChecks(sb: Supabase, tripIds: string[]): Promise<Pick<AppData, "checks" | "checksReady">> {
+  const base = sb.from("checklist_checks").select("id, item_id, trip_id, user_id");
+  const res = await (tripIds.length > 0 ? base.in("trip_id", tripIds) : base.limit(0));
+  if (res.error) {
+    console.warn("'모두' 준비물 체크를 불러오지 못했어요 (08_준비물모두.sql 실행 전일 수 있어요):", res.error);
+    return { checks: [], checksReady: false };
+  }
+  return { checks: (res.data as ChecklistCheckRow[]).map(checkFromRow), checksReady: true };
 }
 
 /**
@@ -693,7 +723,7 @@ function syncRealtime() {
   const inTrips = `(${ids.join(",")})`;
   let joinedOnce = false;
   const ch = sb.channel(`hamhamong-${userId}-${++channelSeq}`);
-  for (const table of ["places", "checklist_items", "expenses"] as const) {
+  for (const table of ["places", "checklist_items", "checklist_checks", "expenses"] as const) {
     ch.on("postgres_changes", { event: "INSERT", schema: "public", table, filter: `trip_id=in.${inTrips}` }, (p) =>
       onRowChange(table, p),
     );
@@ -725,7 +755,7 @@ function syncRealtime() {
 }
 
 type Row = { id: string; trip_id?: string };
-type RealtimeTable = "places" | "checklist_items" | "expenses";
+type RealtimeTable = "places" | "checklist_items" | "checklist_checks" | "expenses";
 
 /** 장소·준비물·지출 한 줄이 바뀌었을 때 */
 function onRowChange(table: RealtimeTable, payload: RealtimePostgresChangesPayload<Record<string, unknown>>) {
@@ -739,11 +769,14 @@ function onRowChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
         ? data.places.some((x) => x.id === id)
         : table === "checklist_items"
           ? data.checklist.some((x) => x.id === id)
-          : data.expenses.some((x) => x.id === id);
+          : table === "checklist_checks"
+            ? data.checks.some((x) => x.id === id)
+            : data.expenses.some((x) => x.id === id);
     if (!has) return; // 다른 여행(또는 이미 지운 것)
     if (pending > 0 || outbox.length > 0) return resyncAfterSaves();
     if (table === "places") setState({ ...data, places: data.places.filter((x) => x.id !== id) });
     else if (table === "checklist_items") setState({ ...data, checklist: data.checklist.filter((x) => x.id !== id) });
+    else if (table === "checklist_checks") setState({ ...data, checks: data.checks.filter((x) => x.id !== id) });
     else setState({ ...data, expenses: data.expenses.filter((x) => x.id !== id) });
     return;
   }
@@ -757,6 +790,8 @@ function onRowChange(table: RealtimeTable, payload: RealtimePostgresChangesPaylo
     setState({ ...data, places: upsert(data.places, placeFromRow(row as unknown as PlaceRow)) });
   } else if (table === "checklist_items") {
     setState({ ...data, checklist: upsert(data.checklist, checklistFromRow(row as unknown as ChecklistRow)) });
+  } else if (table === "checklist_checks") {
+    setState({ ...data, checks: upsert(data.checks, checkFromRow(row as unknown as ChecklistCheckRow)) });
   } else {
     const memberIds = data.members.filter((m) => m.tripId === row.trip_id).map((m) => m.userId);
     setState({ ...data, expenses: upsert(data.expenses, expenseFromRow(row as unknown as ExpenseRow, memberIds)) });
@@ -837,6 +872,7 @@ export function deleteTrip(id: string) {
     trips,
     places: data.places.filter((p) => p.tripId !== id),
     checklist: data.checklist.filter((c) => c.tripId !== id),
+    checks: data.checks.filter((c) => c.tripId !== id),
     expenses: data.expenses.filter((e) => e.tripId !== id),
     members: data.members.filter((m) => m.tripId !== id),
     currentTripId,
@@ -870,6 +906,7 @@ export function leaveTrip(id: string) {
     trips,
     places: data.places.filter((p) => p.tripId !== id),
     checklist: data.checklist.filter((c) => c.tripId !== id),
+    checks: data.checks.filter((c) => c.tripId !== id),
     expenses: data.expenses.filter((e) => e.tripId !== id),
     members: data.members.filter((m) => m.tripId !== id),
     tripBankAccounts: data.tripBankAccounts.filter((a) => a.tripId !== id),
@@ -1077,9 +1114,25 @@ function updateChecklistItem(id: string, change: (c: ChecklistItem) => Checklist
   if (item) record({ kind: "update", table: "checklist_items", id, values: { text: item.text, checked: item.checked } });
 }
 
-/** 챙김 표시 켜기/끄기 */
+/** 챙김 표시 켜기/끄기. 담당이 '모두'인 준비물은 내 체크만 켜고 꺼요 */
 export function toggleChecklistItem(id: string) {
-  updateChecklistItem(id, (c) => ({ ...c, checked: !c.checked }));
+  const data = current();
+  const item = data.checklist.find((c) => c.id === id);
+  if (!item) return;
+  if (!item.assignAll) {
+    updateChecklistItem(id, (c) => ({ ...c, checked: !c.checked }));
+    return;
+  }
+  const me = data.me;
+  const mine = data.checks.find((k) => k.itemId === id && k.userId === me);
+  if (mine) {
+    setState({ ...data, checks: data.checks.filter((k) => k.id !== mine.id) });
+    record({ kind: "delete", table: "checklist_checks", id: mine.id });
+  } else {
+    const check: ChecklistCheck = { id: newId(), itemId: id, tripId: item.tripId, userId: me };
+    setState({ ...data, checks: [...data.checks, check] });
+    record({ kind: "insert", table: "checklist_checks", rows: [checkToRow(check)] });
+  }
 }
 
 /** 준비물 이름 고치기 */
@@ -1087,20 +1140,31 @@ export function renameChecklistItem(id: string, text: string) {
   updateChecklistItem(id, (c) => ({ ...c, text: text.trim() }));
 }
 
-/** 준비물 담당자 정하기 (null = 안 정함) */
-export function setChecklistAssignee(id: string, assignee: string | null) {
+/** 준비물 담당 정하기: 멤버 계정 id, ASSIGN_ALL(모두), null(안 정함) */
+export function setChecklistAssignee(id: string, who: string | null) {
   const data = current();
+  const all = who === ASSIGN_ALL;
+  const assignee = all ? null : who;
   setState({
     ...data,
-    checklist: data.checklist.map((c) => (c.id === id ? { ...c, assignee: assignee ?? undefined } : c)),
+    checklist: data.checklist.map((c) =>
+      c.id === id ? { ...c, assignee: assignee ?? undefined, assignAll: all ? true : undefined } : c,
+    ),
   });
-  record({ kind: "update", table: "checklist_items", id, values: { assignee } });
+  // assign_all 칸은 08_준비물모두.sql 실행 뒤에만 있어서, 그 전에는 담당자만 보내요
+  const values: Record<string, unknown> = data.checksReady ? { assignee, assign_all: all } : { assignee };
+  record({ kind: "update", table: "checklist_items", id, values });
 }
 
 /** 준비물 삭제 */
 export function deleteChecklistItem(id: string) {
   const data = current();
-  setState({ ...data, checklist: data.checklist.filter((c) => c.id !== id) });
+  // 그 준비물의 '모두' 체크는 DB가 같이 지워요 (화면에서도 같이 빼요)
+  setState({
+    ...data,
+    checklist: data.checklist.filter((c) => c.id !== id),
+    checks: data.checks.filter((k) => k.itemId !== id),
+  });
   record({ kind: "delete", table: "checklist_items", id });
 }
 

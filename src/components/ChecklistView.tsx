@@ -9,7 +9,7 @@ import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { templateItems } from "@/data/checklistTemplates";
 import AssigneeSheet from "@/components/AssigneeSheet";
-import { checklistAssignee, getTripMembers, personLabel } from "@/lib/people";
+import { ASSIGN_ALL, checklistOwner, checklistProgress, getTripMembers, personLabel } from "@/lib/people";
 import {
   addChecklistItems,
   getChecklistTemplate,
@@ -51,11 +51,15 @@ export default function ChecklistView() {
   // 함께하는 사람이 있을 때만 담당자 이름표와 [전체]/[내 담당]을 보여줘요
   const members = getTripMembers(data, trip.id);
   const shared = members.length > 1;
-  const assigneeOf = (c: ChecklistItem) => checklistAssignee(data, trip.id, c.assignee);
+  const progressOf = (c: ChecklistItem) => checklistProgress(data, c);
   const filtering = shared && mineOnly;
-  const items = filtering ? allItems.filter((c) => assigneeOf(c) === data.me) : allItems;
-  const remaining = items.filter((c) => !c.checked);
-  const packed = items.filter((c) => c.checked);
+  // 담당이 '모두'인 준비물은 누구의 [내 담당]에도 들어가요
+  const mineItems = allItems.filter((c) => progressOf(c).mine);
+  const items = filtering ? mineItems : allItems;
+  // [내 담당]은 내가 챙겼는지, [전체]는 다 챙겼는지('모두'는 멤버 전원)로 나눠요
+  const isPacked = (c: ChecklistItem) => (filtering ? progressOf(c).myChecked : progressOf(c).done);
+  const remaining = items.filter((c) => !isPacked(c));
+  const packed = items.filter(isPacked);
   const percent = items.length === 0 ? 0 : Math.round((packed.length / items.length) * 100);
 
   const domestic = trip.isDomestic ?? trip.country === "대한민국";
@@ -66,9 +70,24 @@ export default function ChecklistView() {
 
   const rowAssignee = (c: ChecklistItem) => {
     if (!shared) return undefined;
-    const who = assigneeOf(c);
-    return { label: who ? personLabel(data, trip.id, who) : null, onOpen: () => setAssigningId(c.id) };
+    const onOpen = () => setAssigningId(c.id);
+    const who = checklistOwner(data, c);
+    if (who === ASSIGN_ALL) {
+      const { count, total } = progressOf(c);
+      return { label: `모두 ${count}/${total}`, spoken: `모두, ${total}명 중 ${count}명 챙김`, onOpen };
+    }
+    return { label: who ? personLabel(data, trip.id, who) : null, onOpen };
   };
+  // 한 줄 그리기: 체크 칸은 내 체크, 흐리게는 위에서 나눈 기준
+  const row = (item: ChecklistItem) => (
+    <ChecklistItemRow
+      key={item.id}
+      item={item}
+      checked={progressOf(item).myChecked}
+      done={isPacked(item)}
+      assignee={rowAssignee(item)}
+    />
+  );
   const missing = template.filter((t) => !names.has(t.trim()));
 
   const handleAdd = (e: React.FormEvent) => {
@@ -135,7 +154,7 @@ export default function ChecklistView() {
           <div role="radiogroup" aria-label="보기" className="-mt-1 flex gap-2">
             {[
               { mine: false, label: `전체 ${allItems.length}` },
-              { mine: true, label: `내 담당 ${allItems.filter((c) => assigneeOf(c) === data.me).length}` },
+              { mine: true, label: `내 담당 ${mineItems.length}` },
             ].map((o) => (
               <button
                 key={o.label}
@@ -182,9 +201,7 @@ export default function ChecklistView() {
             )}
             {remaining.length > 0 && (
               <ul aria-label="남은 준비물" className="flex flex-col gap-2">
-                {remaining.map((item) => (
-                  <ChecklistItemRow key={item.id} item={item} assignee={rowAssignee(item)} />
-                ))}
+                {remaining.map(row)}
               </ul>
             )}
             {packed.length > 0 && (
@@ -194,9 +211,7 @@ export default function ChecklistView() {
                   <span aria-hidden className="h-px flex-1 bg-line" />
                 </h2>
                 <ul className="flex flex-col gap-2">
-                  {packed.map((item) => (
-                    <ChecklistItemRow key={item.id} item={item} assignee={rowAssignee(item)} />
-                  ))}
+                  {packed.map(row)}
                 </ul>
               </section>
             )}
@@ -225,7 +240,8 @@ export default function ChecklistView() {
           itemText={assigning.text}
           members={members}
           labelOf={(id) => personLabel(data, trip.id, id)}
-          current={assigneeOf(assigning)}
+          current={checklistOwner(data, assigning)}
+          allowAll={data.checksReady}
           onPick={(id) => {
             setChecklistAssignee(assigning.id, id);
             setAssigningId(null);
