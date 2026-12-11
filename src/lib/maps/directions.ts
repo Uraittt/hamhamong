@@ -1,7 +1,7 @@
 // 두 장소 사이 길찾기 (지도 앱/웹에서 열림, API 키·비용 없음)
 
 import type { MapProvider } from "@/lib/maps/config";
-import { openAppOrWeb } from "@/lib/openApp";
+import { isIOS, openAppOrWeb, openWeb } from "@/lib/openApp";
 
 export type Spot = {
   name: string;
@@ -54,22 +54,34 @@ export function directionsUrl(provider: MapProvider, from: Spot, to: Spot, walka
 }
 
 /**
- * 카카오맵 앱 길찾기 주소 (sp=출발 위도,경도 · ep=도착 · by=FOOT/PUBLICTRANSIT)
- * 카카오 개발자 포럼에서 카카오 담당자가 답변에 쓴 형식이에요. 앱에서는 이름 대신 주소로 보일 수 있어요.
- * https://devtalk.kakao.com/t/ios-url-scheme-kakaomap-route/152555
+ * 카카오맵 앱 길찾기 주소 (sp=출발 위도,경도 · ep=도착 · by=foot/publictransit)
+ * 공식 문서: https://apis.map.kakao.com/android_v2/docs/api-guide/urlscheme/
+ * 공식 문서에는 장소 이름 칸이 없어서 앱에서는 주소로 보여요.
+ * sn/en(출발·도착 이름)은 공식 문서에 없는 시험용이에요: 카카오 담당자가 경유지 이름 칸(vn)을
+ * 안내한 적이 있어서 같은 규칙으로 넣어 봄. 앱이 모르는 칸이면 그냥 무시돼요.
  */
 export function kakaoAppRouteUrl(from: Spot, to: Spot, walkable: boolean): string {
-  return `kakaomap://route?sp=${from.lat},${from.lng}&ep=${to.lat},${to.lng}&by=${walkable ? "FOOT" : "PUBLICTRANSIT"}`;
+  const by = walkable ? "foot" : "publictransit";
+  const sn = encodeURIComponent(from.name);
+  const en = encodeURIComponent(to.name);
+  return `kakaomap://route?sp=${from.lat},${from.lng}&sn=${sn}&ep=${to.lat},${to.lng}&en=${en}&by=${by}`;
 }
 
-/** 길찾기 열기: 국내는 휴대폰이면 카카오맵 앱 먼저, 해외는 구글 지도 링크 */
+/**
+ * 길찾기 열기
+ * - 국내: 휴대폰이면 카카오맵 앱 먼저, 없으면 카카오맵 웹
+ * - 해외: 아이폰이면 구글 지도 앱 먼저(comgooglemapsurl:// + 같은 길찾기 주소), 없으면 구글 지도 웹
+ *   https://developers.google.com/maps/documentation/urls/ios-urlscheme
+ *   안드로이드는 구글 지도 웹 주소를 열면 구글 지도 앱이 알아서 열려요.
+ * 앱을 바로 열면 홈 화면 앱 위에 겹쳐 뜨는 브라우저가 생기지 않아서 돌아왔을 때 흰 화면이 남지 않아요.
+ */
 export function openDirections(provider: MapProvider, from: Spot, to: Spot, walkable: boolean) {
   const web = directionsUrl(provider, from, to, walkable);
   if (provider === "kakao") {
     openAppOrWeb(kakaoAppRouteUrl(from, to, walkable), web);
-    return;
+  } else if (isIOS()) {
+    openAppOrWeb(web.replace(/^https:\/\//, "comgooglemapsurl://"), web);
+  } else {
+    openWeb(web);
   }
-  const w = window.open(web, "_blank");
-  if (w) w.opener = null;
-  else window.location.href = web;
 }

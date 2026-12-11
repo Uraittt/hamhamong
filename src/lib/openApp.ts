@@ -7,7 +7,13 @@ export function isMobile(): boolean {
   return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
 }
 
-function openWeb(webUrl: string) {
+// 아이폰·아이패드인지
+export function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+export function openWeb(webUrl: string) {
   const w = window.open(webUrl, "_blank");
   if (w) w.opener = null;
   else window.location.href = webUrl; // 새 창이 막히면 지금 창에서 열기
