@@ -54,7 +54,7 @@ export function formatDayDate(startDate: string, day: number): string {
 }
 
 /** "3.1(월)" 형태. 올해가 아니면 앞에 연도를 붙여요: "2027.3.1(월)" */
-function formatShort(ymd: string, withYear: boolean): string {
+export function formatShort(ymd: string, withYear: boolean): string {
   const date = toDate(ymd);
   const md = `${date.getMonth() + 1}.${date.getDate()}(${WEEKDAYS[date.getDay()]})`;
   return withYear ? `${date.getFullYear()}.${md}` : md;
@@ -87,4 +87,9 @@ export function getTripStatus(
   }
   if (today <= endDate) return { kind: "ongoing", label: "여행 중" };
   return { kind: "past", label: "다녀옴" };
+}
+
+/** 연·월·일 숫자 → "YYYY-MM-DD" (월은 1~12) */
+export function ymdOf(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }

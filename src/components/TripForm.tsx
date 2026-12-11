@@ -6,7 +6,8 @@ import type { TripInput } from "@/types/trip";
 import CityInput, { isCityValid, type CityValue } from "@/components/CityInput";
 import { findCity } from "@/data/cities";
 import { findUniqueCityByName } from "@/lib/citySearch";
-import { formatDuration, tripDayCount } from "@/lib/date";
+import DateRangeSheet from "@/components/DateRangeSheet";
+import { formatDuration, formatShort, tripDayCount } from "@/lib/date";
 
 type TripFormProps = {
   initial?: TripInput; // 수정할 때는 기존 값을 채워서 시작
@@ -70,6 +71,7 @@ function cityFields(city: CityValue): Pick<TripInput, "city" | "cityId" | "count
 export default function TripForm({ initial, placeDays = [], submitLabel, onSubmit }: TripFormProps) {
   const [values, setValues] = useState<TextValues>(initial ?? EMPTY_TEXT);
   const [city, setCity] = useState<CityValue>(() => initialCity(initial));
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const set = (key: keyof TextValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }));
@@ -124,28 +126,35 @@ export default function TripForm({ initial, placeDays = [], submitLabel, onSubmi
       </div>
 
       <div className="flex flex-col gap-2">
+        {/* 두 칸 중 어느 쪽을 눌러도 기간 달력이 열려요 (시작일 → 종료일 이어서 고르기) */}
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex min-w-0 flex-col gap-2">
-            <span className="text-sm font-semibold">시작일</span>
-            <input
-              type="date"
-              className={`${inputClass} appearance-none`}
-              value={values.startDate}
-              onChange={set("startDate")}
-            />
-          </label>
-          <label className="flex min-w-0 flex-col gap-2">
-            <span className="text-sm font-semibold">종료일</span>
-            <input
-              type="date"
-              className={`${inputClass} appearance-none ${dateError ? "border-red-400" : ""}`}
-              value={values.endDate}
-              min={values.startDate || undefined}
-              onChange={set("endDate")}
-              aria-invalid={dateError}
-            />
-          </label>
+          {(["startDate", "endDate"] as const).map((key) => (
+            <div key={key} className="flex min-w-0 flex-col gap-2">
+              <span className="text-sm font-semibold">{key === "startDate" ? "시작일" : "종료일"}</span>
+              <button
+                type="button"
+                onClick={() => setCalendarOpen(true)}
+                aria-haspopup="dialog"
+                className={`${inputClass} text-left ${values[key] === "" ? "text-ink-muted/60" : ""} ${key === "endDate" && dateError ? "border-red-400" : ""}`}
+              >
+                {values[key] === ""
+                  ? "날짜 선택"
+                  : formatShort(values[key], Number(values[key].slice(0, 4)) !== new Date().getFullYear())}
+              </button>
+            </div>
+          ))}
         </div>
+        {calendarOpen && (
+          <DateRangeSheet
+            startDate={values.startDate}
+            endDate={values.endDate}
+            onClose={() => setCalendarOpen(false)}
+            onDone={(startDate, endDate) => {
+              setValues((v) => ({ ...v, startDate, endDate }));
+              setCalendarOpen(false);
+            }}
+          />
+        )}
 
         {/* 날짜를 다 고르면 기간을, 잘못 골랐으면 안내 문구를 보여줌 */}
         {dateError ? (
