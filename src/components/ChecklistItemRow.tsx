@@ -158,7 +158,6 @@ export default function ChecklistItemRow({ item, assignee }: Props) {
         label={`${item.text} 설정`}
         items={[
           { label: "수정", onSelect: () => setEditing(true) },
-          ...(assignee ? [{ label: "담당자 정하기", onSelect: assignee.onOpen }] : []),
           {
             label: "삭제",
             danger: true,
