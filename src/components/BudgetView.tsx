@@ -4,6 +4,7 @@ import Link from "next/link";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import EmptyState from "@/components/EmptyState";
 import ExpenseRow from "@/components/ExpenseRow";
+import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import RateRow from "@/components/RateRow";
 import { tripCurrency } from "@/data/currencies";
@@ -64,6 +65,7 @@ export default function BudgetView() {
     <>
       <PageHeader title="가계부" subtitle={trip.title} />
       <main className="flex flex-col gap-4 px-5 pb-8">
+        <OtherTripLink className="-mb-2" />
         {expenses.length === 0 ? (
           <EmptyState icon="💰" title="아직 지출이 없어요" description="쓴 돈을 적으면 원화로 합계를 내고, 누가 누구에게 얼마를 보내면 되는지 알려줘요.">
             <Link href={addHref} className="flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white">

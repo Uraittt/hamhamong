@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useRef, useState } from "react";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
+import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
@@ -126,12 +127,7 @@ export default function ScheduleView() {
         subtitle={`${trip.city} · ${formatDateRange(trip.startDate, trip.endDate)} · ${formatDuration(trip.startDate, trip.endDate)}`}
       />
       <main className="flex flex-col gap-8 px-5 pb-8">
-        <Link
-          href="/"
-          className="-mt-4 flex h-11 items-center self-start text-sm font-semibold text-sky-deep"
-        >
-          다른 여행 보기 ›
-        </Link>
+        <OtherTripLink />
 
         {/* 맨 위 고정 영역: 목록을 내려도 Day 버튼과 지도가 화면 위에 붙어 있음 (지도는 작게 접힘) */}
         {scroll.stuck && (
@@ -169,7 +165,7 @@ export default function ScheduleView() {
         </div>
 
         {missingCount > 0 && (
-          <p className="-mt-12 text-xs text-ink-muted">
+          <p className="-mt-8 text-xs text-ink-muted">
             위치 정보가 없는 장소 {missingCount}곳은 지도에 안 보여요. 장소를 눌러 &lsquo;장소 검색&rsquo;으로
             다시 고르면 핀이 생겨요.
           </p>

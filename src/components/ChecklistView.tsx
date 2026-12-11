@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import ChecklistItemRow from "@/components/ChecklistItemRow";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import EmptyState from "@/components/EmptyState";
+import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { templateItems } from "@/data/checklistTemplates";
@@ -64,6 +65,7 @@ export default function ChecklistView() {
     <>
       <PageHeader title="준비물" subtitle={trip.title} />
       <main className="flex flex-col gap-5 px-5 pb-8">
+        <OtherTripLink className="-mb-3" />
         {items.length > 0 && (
           <section aria-label="챙긴 정도" className="rounded-3xl bg-white p-5 shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
             <p className="text-base font-bold">
