@@ -24,6 +24,17 @@ type PlaceCardProps = {
   color?: string; // 순서 번호 색 (지도의 Day 색과 같게)
   highlighted?: boolean; // 지도에서 핀을 눌렀을 때 잠깐 강조
   weekday?: number; // 이 장소가 있는 Day의 요일 (0=일). 날짜 미정이면 없음
+  drag?: PlaceDrag; // ≡ 손잡이로 끌어서 순서 바꾸기 (그날 장소가 2곳 이상일 때)
+  onMoveDay?: () => void; // 메뉴 [다른 Day로 옮기기]
+};
+
+export type PlaceDrag = {
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerEnd: (e: React.PointerEvent<HTMLElement>) => void;
+  active: boolean; // 그날 목록에서 누군가 끌고 있는 중
+  dragging: boolean; // 이 카드를 끌고 있는 중
+  offset: number; // 원래 자리에서 움직일 거리(px)
 };
 
 // 일정표의 장소 카드 한 장
@@ -35,6 +46,8 @@ export default function PlaceCard({
   color,
   highlighted,
   weekday,
+  drag,
+  onMoveDay,
 }: PlaceCardProps) {
   // 그날 영업하는지 (영업시간을 알 때만)
   const status = place.hours && weekday !== undefined ? statusOnWeekday(place.hours, weekday) : null;
@@ -59,14 +72,19 @@ export default function PlaceCard({
       id={`place-${place.id}`}
       data-place-id={place.id}
       data-located={place.lat !== undefined && place.lng !== undefined ? "" : undefined}
-      className={`relative scroll-mt-24 rounded-3xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)] transition-shadow ${
-        highlighted ? "ring-2 ring-sky-brand" : ""
-      }`}
+      className={`relative scroll-mt-24 rounded-3xl bg-white ${
+        drag?.dragging
+          ? "z-[35] shadow-[0_12px_28px_rgba(24,119,192,0.28)] ring-2 ring-sky-brand"
+          : `shadow-[0_2px_12px_rgba(24,119,192,0.06)] ${highlighted ? "ring-2 ring-sky-brand" : ""}`
+      } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
+      style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
       <button
         type="button"
         {...press}
-        className="flex w-full select-none gap-3 rounded-3xl p-4 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
+        className={`flex w-full select-none gap-3 rounded-3xl p-4 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
+          drag && !place.mapUrl ? "min-h-[108px]" : ""
+        }`}
       >
         {number !== undefined && (
           <span
@@ -117,6 +135,26 @@ export default function PlaceCard({
         </div>
       )}
 
+      {drag && (
+        // 끌기 손잡이: 여기를 누른 채 움직이면 화면 대신 카드가 움직여요 (touch-none)
+        <button
+          type="button"
+          aria-label={`${place.name} 끌어서 순서 바꾸기`}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.onPointerEnd}
+          onPointerCancel={drag.onPointerEnd}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`absolute right-2 bottom-2 flex h-11 w-11 touch-none items-center justify-center rounded-full select-none [-webkit-touch-callout:none] ${
+            drag.dragging ? "cursor-grabbing bg-sky-soft text-sky-deep" : "cursor-grab text-ink-muted/70 active:bg-sky-soft"
+          }`}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <path d="M5 8h14M5 12h14M5 16h14" />
+          </svg>
+        </button>
+      )}
+
       <CardMenu
         open={menuOpen}
         onOpenChange={setMenuOpen}
@@ -129,6 +167,7 @@ export default function PlaceCard({
                 { label: "↓ 아래로", disabled: isLast, onSelect: () => movePlace(place.id, 1) },
               ]
             : []),
+          ...(onMoveDay ? [{ label: "다른 Day로 옮기기", onSelect: onMoveDay }] : []),
           { label: "삭제", danger: true, onSelect: handleDelete },
         ]}
       />

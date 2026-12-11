@@ -5,10 +5,12 @@ import { Fragment, useRef, useState } from "react";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
+import MoveDaySheet from "@/components/MoveDaySheet";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/storage";
+import { canEdit, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import { useDragReorder } from "@/lib/useDragReorder";
 import { dayColor, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
@@ -35,6 +37,14 @@ export default function ScheduleView() {
   const [pickedDay, setPickedDay] = useState<{ tripId: string; day: number } | null>(null);
   // 붙어 있는 동안 [지도 크게]를 눌렀는지 (몇 번째로 붙었을 때 눌렀는지 기억 → 맨 위로 가면 저절로 초기화)
   const [expandedAt, setExpandedAt] = useState<number | null>(null);
+
+  // ≡ 손잡이로 끌어서 순서 바꾸기. 고정 영역(Day 버튼·지도) 아래부터가 끌 수 있는 화면
+  const drag = useDragReorder(
+    (_day, ids) => setDayOrder(ids),
+    () => stickyRef.current?.getBoundingClientRect().bottom ?? 0,
+  );
+  // [다른 Day로 옮기기] 창을 띄운 장소
+  const [moveId, setMoveId] = useState<string | null>(null);
 
   // 지도에서 핀을 누르면: 이름표 표시 + 아래 목록의 그 카드로 스크롤 + 잠깐 강조
   const handlePinSelect = (id: string) => {
@@ -102,6 +112,15 @@ export default function ScheduleView() {
     scroll.goToDay(day);
   };
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);
+  // [다른 Day로 옮기기]: 고르면 옮기고, 옮긴 카드로 가서 잠깐 강조
+  const movingPlace = moveId ? data.places.find((p) => p.id === moveId) : undefined;
+  const handleMovePick = (day: number) => {
+    if (!movingPlace) return;
+    const id = movingPlace.id;
+    setMoveId(null);
+    movePlaceToDay(id, day);
+    setTimeout(() => handlePinSelect(id), 50);
+  };
   // 여행 기간보다 뒤 날짜에 있는 장소 = 날짜 미정
   const unscheduled = data.places
     .filter((p) => p.tripId === trip.id && p.day > dayCount)
@@ -205,9 +224,13 @@ export default function ScheduleView() {
                   {places.map((place, i) => (
                     <Fragment key={place.id}>
                       {/* 앞 장소에서 이 장소까지 거리 (둘 다 위치가 있을 때만) */}
-                      {i > 0 && (
-                        <PlaceGap from={places[i - 1]} to={place} provider={provider} color={dayColor(day)} />
-                      )}
+                      {i > 0 &&
+                        (drag.view?.day === day ? (
+                          // 끄는 동안은 거리가 맞지 않으니 자리만 남기고 숨겨요
+                          <li aria-hidden className="invisible -my-1.5 min-h-11 list-none" />
+                        ) : (
+                          <PlaceGap from={places[i - 1]} to={place} provider={provider} color={dayColor(day)} />
+                        ))}
                       <PlaceCard
                         place={place}
                         number={i + 1}
@@ -216,6 +239,26 @@ export default function ScheduleView() {
                         color={dayColor(day)}
                         highlighted={place.id === selectedId}
                         weekday={dayWeekday(trip.startDate, day)}
+                        onMoveDay={dayCount > 1 ? () => setMoveId(place.id) : undefined}
+                        drag={
+                          places.length > 1
+                            ? {
+                                onPointerDown: (e) => {
+                                  if (canEdit()) drag.handlers.start(e, day, place.id);
+                                },
+                                onPointerMove: drag.handlers.move,
+                                onPointerEnd: drag.handlers.end,
+                                active: drag.view?.day === day,
+                                dragging: drag.view?.id === place.id,
+                                offset:
+                                  drag.view?.day !== day
+                                    ? 0
+                                    : drag.view.id === place.id
+                                      ? drag.view.dy
+                                      : drag.view.shiftOf(place.id),
+                              }
+                            : undefined
+                        }
                       />
                     </Fragment>
                   ))}
@@ -242,7 +285,7 @@ export default function ScheduleView() {
             </p>
             <ul className="flex flex-col gap-3">
               {unscheduled.map((place) => (
-                <PlaceCard key={place.id} place={place} />
+                <PlaceCard key={place.id} place={place} onMoveDay={() => setMoveId(place.id)} />
               ))}
             </ul>
           </section>
@@ -251,6 +294,17 @@ export default function ScheduleView() {
         {/* 지도가 접힌 만큼 아래에 빈칸: 페이지 길이가 그대로라서, 짧은 일정에서도 접힘↔펼침이 반복되지 않아요 */}
         {mapCollapsed && <div aria-hidden className="-mt-8" style={{ height: MAP_SHRINK }} />}
       </main>
+
+      {movingPlace && (
+        <MoveDaySheet
+          trip={trip}
+          place={movingPlace}
+          dayCount={dayCount}
+          countOf={(day) => getDayPlaces(data, trip.id, day).length}
+          onClose={() => setMoveId(null)}
+          onPick={handleMovePick}
+        />
+      )}
 
       {/* 거리순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
       {sortNotice && (
