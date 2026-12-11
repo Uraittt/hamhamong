@@ -48,12 +48,12 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
           <span className="font-semibold text-sky-deep"> · 길찾기 ›</span>
         </span>
       </a>
-      {/* 우버: 출발지는 지금 내 위치, 도착지는 이 장소 */}
+      {/* 우버: 앞 장소 → 이 장소 (길찾기와 같은 구간) */}
       <a
-        href={uberUrl(end)}
+        href={uberUrl(start, end)}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`우버로 ${to.name}까지 가기 (출발지는 현재 위치)`}
+        aria-label={`우버로 ${from.name}에서 ${to.name}까지 가기`}
         className="flex min-h-11 shrink-0 items-center rounded-2xl px-3 text-sm font-semibold text-ink active:bg-sky-soft"
       >
         <span aria-hidden>🚕</span>&nbsp;우버
