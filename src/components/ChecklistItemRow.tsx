@@ -7,8 +7,14 @@ import { coupangSearchUrl, openCoupangSearch, shoppingKeyword } from "@/lib/shop
 import { canEdit, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 
-// 준비물 한 줄: 누르면 챙김 표시, ⋮/길게 누르기로 수정·삭제
-export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
+type Props = {
+  item: ChecklistItem;
+  // 함께하는 사람이 있을 때만: 담당자 이름("나"/"하영", 안 정했으면 null)과 고르기 창 열기
+  assignee?: { label: string | null; onOpen: () => void };
+};
+
+// 준비물 한 줄: 누르면 챙김 표시, 담당자 이름표, ⋮/길게 누르기로 수정·삭제
+export default function ChecklistItemRow({ item, assignee }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
@@ -66,6 +72,10 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
   // 아직 안 챙겼고 살 수 있는 물건이면 [돋보기↗] 버튼 (쿠팡 검색)
   const keyword = item.checked ? null : shoppingKeyword(item.text);
 
+  // 오른쪽 버튼들 자리만큼 글자 칸을 비워 둬요: ⋮(56) + 돋보기(44) + 이름표(64)
+  // 이름표는 돋보기가 없는 줄에서도 같은 세로줄에 맞춰요
+  const padRight = assignee ? "pr-40" : keyword ? "pr-24" : "pr-14";
+
   return (
     <li className="relative rounded-2xl bg-white shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
       <button
@@ -73,9 +83,7 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
         role="checkbox"
         aria-checked={item.checked}
         {...press}
-        className={`flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pl-4 text-left [-webkit-touch-callout:none] ${
-          keyword ? "pr-24" : "pr-14"
-        }`}
+        className={`flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pl-4 text-left [-webkit-touch-callout:none] ${padRight}`}
       >
         <span
           aria-hidden
@@ -122,12 +130,35 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
         </a>
       )}
 
+      {assignee && (
+        // 담당자 이름표: 누르면 고르기 창 (안 정했으면 흐린 '+담당')
+        <button
+          type="button"
+          onClick={assignee.onOpen}
+          aria-label={`${item.text} 담당자: ${assignee.label ?? "안 정함"}. 바꾸기`}
+          className="absolute top-2 right-24 flex h-11 w-16 items-center justify-center"
+        >
+          <span
+            className={`max-w-full truncate rounded-full px-2.5 py-1 text-xs font-semibold ${
+              assignee.label === null
+                ? "border border-dashed border-line text-ink-muted/70"
+                : item.checked
+                  ? "bg-cloud text-ink-muted/70"
+                  : "bg-sky-soft text-sky-deep"
+            }`}
+          >
+            {assignee.label ?? "+담당"}
+          </span>
+        </button>
+      )}
+
       <CardMenu
         open={menuOpen}
         onOpenChange={setMenuOpen}
         label={`${item.text} 설정`}
         items={[
           { label: "수정", onSelect: () => setEditing(true) },
+          ...(assignee ? [{ label: "담당자 정하기", onSelect: assignee.onOpen }] : []),
           {
             label: "삭제",
             danger: true,

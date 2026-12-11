@@ -8,13 +8,17 @@ import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { templateItems } from "@/data/checklistTemplates";
+import AssigneeSheet from "@/components/AssigneeSheet";
+import { checklistAssignee, getTripMembers, personLabel } from "@/lib/people";
 import {
   addChecklistItems,
   getChecklistTemplate,
   getCurrentTrip,
   getTripChecklist,
+  setChecklistAssignee,
   useAppData,
 } from "@/lib/storage";
+import type { ChecklistItem } from "@/types/trip";
 
 const editLinkClass =
   "flex h-11 items-center justify-center text-sm font-semibold text-sky-deep active:opacity-70";
@@ -24,6 +28,8 @@ export default function ChecklistView() {
   const data = useAppData();
   const trip = data ? getCurrentTrip(data) : null;
   const [draft, setDraft] = useState("");
+  const [mineOnly, setMineOnly] = useState(false); // [내 담당]만 보기
+  const [assigningId, setAssigningId] = useState<string | null>(null); // 담당자 고르기 창을 연 준비물
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (!data || !trip) {
@@ -41,7 +47,13 @@ export default function ChecklistView() {
     );
   }
 
-  const items = getTripChecklist(data, trip.id);
+  const allItems = getTripChecklist(data, trip.id);
+  // 함께하는 사람이 있을 때만 담당자 이름표와 [전체]/[내 담당]을 보여줘요
+  const members = getTripMembers(data, trip.id);
+  const shared = members.length > 1;
+  const assigneeOf = (c: ChecklistItem) => checklistAssignee(data, trip.id, c.assignee);
+  const filtering = shared && mineOnly;
+  const items = filtering ? allItems.filter((c) => assigneeOf(c) === data.me) : allItems;
   const remaining = items.filter((c) => !c.checked);
   const packed = items.filter((c) => c.checked);
   const percent = items.length === 0 ? 0 : Math.round((packed.length / items.length) * 100);
@@ -49,7 +61,14 @@ export default function ChecklistView() {
   const domestic = trip.isDomestic ?? trip.country === "대한민국";
   // 사용자가 고친 기본 준비물 (없으면 앱 기본값)
   const template = templateItems(getChecklistTemplate(data), domestic);
-  const names = new Set(items.map((c) => c.text.trim()));
+  const names = new Set(allItems.map((c) => c.text.trim()));
+  const assigning = assigningId ? allItems.find((c) => c.id === assigningId) : undefined;
+
+  const rowAssignee = (c: ChecklistItem) => {
+    if (!shared) return undefined;
+    const who = assigneeOf(c);
+    return { label: who ? personLabel(data, trip.id, who) : null, onOpen: () => setAssigningId(c.id) };
+  };
   const missing = template.filter((t) => !names.has(t.trim()));
 
   const handleAdd = (e: React.FormEvent) => {
@@ -70,8 +89,10 @@ export default function ChecklistView() {
           <section aria-label="챙긴 정도" className="rounded-3xl bg-white p-5 shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
             <p className="text-base font-bold">
               {packed.length === items.length
-                ? "다 챙겼어요! 🎉"
-                : `${items.length}개 중 ${packed.length}개 챙겼어요`}
+                ? filtering
+                  ? "내 담당은 다 챙겼어요! 🎉"
+                  : "다 챙겼어요! 🎉"
+                : `${filtering ? "내 담당 " : ""}${items.length}개 중 ${packed.length}개 챙겼어요`}
             </p>
             <div
               role="progressbar"
@@ -109,7 +130,30 @@ export default function ChecklistView() {
           </button>
         </form>
 
-        {items.length === 0 ? (
+        {shared && allItems.length > 0 && (
+          // [전체] / [내 담당] 고르기
+          <div role="radiogroup" aria-label="보기" className="-mt-1 flex gap-2">
+            {[
+              { mine: false, label: `전체 ${allItems.length}` },
+              { mine: true, label: `내 담당 ${allItems.filter((c) => assigneeOf(c) === data.me).length}` },
+            ].map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                role="radio"
+                aria-checked={mineOnly === o.mine}
+                onClick={() => setMineOnly(o.mine)}
+                className={`h-11 rounded-full px-4 text-sm font-semibold ${
+                  mineOnly === o.mine ? "bg-sky-deep text-white" : "border border-line bg-white text-ink-muted active:bg-sky-soft"
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {allItems.length === 0 ? (
           <EmptyState
             icon="🧳"
             title="아직 준비물이 없어요"
@@ -129,10 +173,17 @@ export default function ChecklistView() {
           </EmptyState>
         ) : (
           <>
+            {filtering && items.length === 0 && (
+              <p className="rounded-2xl bg-white px-4 py-5 text-center text-sm text-ink-muted shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
+                내가 맡은 준비물이 아직 없어요.
+                <br />
+                [전체]에서 준비물 오른쪽 <b className="font-semibold">+담당</b>을 눌러 정해 보세요.
+              </p>
+            )}
             {remaining.length > 0 && (
               <ul aria-label="남은 준비물" className="flex flex-col gap-2">
                 {remaining.map((item) => (
-                  <ChecklistItemRow key={item.id} item={item} />
+                  <ChecklistItemRow key={item.id} item={item} assignee={rowAssignee(item)} />
                 ))}
               </ul>
             )}
@@ -144,7 +195,7 @@ export default function ChecklistView() {
                 </h2>
                 <ul className="flex flex-col gap-2">
                   {packed.map((item) => (
-                    <ChecklistItemRow key={item.id} item={item} />
+                    <ChecklistItemRow key={item.id} item={item} assignee={rowAssignee(item)} />
                   ))}
                 </ul>
               </section>
@@ -168,6 +219,20 @@ export default function ChecklistView() {
           </>
         )}
       </main>
+
+      {assigning && (
+        <AssigneeSheet
+          itemText={assigning.text}
+          members={members}
+          labelOf={(id) => personLabel(data, trip.id, id)}
+          current={assigneeOf(assigning)}
+          onPick={(id) => {
+            setChecklistAssignee(assigning.id, id);
+            setAssigningId(null);
+          }}
+          onClose={() => setAssigningId(null)}
+        />
+      )}
     </>
   );
 }

@@ -49,6 +49,12 @@ export function personLabel(data: AppData, tripId: string, key: string): string 
   return "나간 멤버";
 }
 
+/** 준비물 담당자 (지금 그 여행 멤버일 때만. 나간 사람이면 "안 정함"처럼 null) */
+export function checklistAssignee(data: AppData, tripId: string, assignee: string | undefined): string | null {
+  if (!assignee) return null;
+  return data.members.some((m) => m.tripId === tripId && m.userId === assignee) ? assignee : null;
+}
+
 /** 멤버 명단 한 줄 표시: "나, 하영" */
 export function memberNames(data: AppData, tripId: string): string {
   return getTripMembers(data, tripId)

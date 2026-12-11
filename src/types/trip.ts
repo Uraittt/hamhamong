@@ -69,6 +69,7 @@ export type ChecklistItem = {
   text: string;
   checked: boolean;
   order: number;
+  assignee?: string; // 담당자 계정 id (없으면 "안 정함")
 };
 
 /** 여행을 함께하는 사람 한 명 (trip_members + profiles 이름) */

@@ -84,6 +84,7 @@ create table public.checklist_items (
   trip_id    uuid not null references public.trips (id) on delete cascade,
   text       text not null,
   checked    boolean not null default false,
+  assignee   uuid references auth.users (id) on delete set null,  -- 담당자 (비면 안 정함)
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -211,6 +212,24 @@ create trigger trips_touch           before update on public.trips           for
 create trigger places_touch          before update on public.places          for each row execute function public.touch_updated_at();
 create trigger checklist_items_touch before update on public.checklist_items for each row execute function public.touch_updated_at();
 create trigger expenses_touch        before update on public.expenses        for each row execute function public.touch_updated_at();
+
+-- 멤버가 여행에서 나가면 그 사람이 맡은 준비물은 "안 정함"으로
+create function public.clear_assignee_on_leave()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.checklist_items
+  set assignee = null
+  where trip_id = old.trip_id and assignee = old.user_id
+    and exists (select 1 from public.trips t where t.id = old.trip_id);  -- 여행째 지울 때는 건너뜀
+  return old;
+end;
+$$;
+
+create trigger on_member_left_clear_assignee
+  after delete on public.trip_members
+  for each row execute function public.clear_assignee_on_leave();
 
 -- 초대 링크 미리 보기: 들어가기 전에 "○○ 여행에 함께하기" 화면에 보여줄 정보
 create function public.invite_info(p_code text)

@@ -135,14 +135,25 @@ export type ChecklistRow = {
   text: string;
   checked: boolean;
   sort_order: number;
+  assignee?: string | null; // 07_준비물담당자.sql 이전 DB에는 이 칸이 없어요
 };
 
 export function checklistFromRow(r: ChecklistRow): ChecklistItem {
-  return { id: r.id, tripId: r.trip_id, text: r.text, checked: r.checked, order: r.sort_order };
+  return {
+    id: r.id,
+    tripId: r.trip_id,
+    text: r.text,
+    checked: r.checked,
+    order: r.sort_order,
+    assignee: r.assignee ?? undefined,
+  };
 }
 
 export function checklistToRow(c: ChecklistItem): ChecklistRow {
-  return { id: c.id, trip_id: c.tripId, text: c.text, checked: c.checked, sort_order: c.order };
+  const row: ChecklistRow = { id: c.id, trip_id: c.tripId, text: c.text, checked: c.checked, sort_order: c.order };
+  // 담당자가 있을 때만 보내요 (새 준비물은 늘 "안 정함"이라 SQL 실행 전 DB에서도 저장돼요)
+  if (c.assignee) row.assignee = c.assignee;
+  return row;
 }
 
 // ---------- 지출 ----------

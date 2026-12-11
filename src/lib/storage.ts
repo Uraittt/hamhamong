@@ -883,6 +883,17 @@ export function renameChecklistItem(id: string, text: string) {
   updateChecklistItem(id, (c) => ({ ...c, text: text.trim() }));
 }
 
+/** 준비물 담당자 정하기 (null = 안 정함) */
+export function setChecklistAssignee(id: string, assignee: string | null) {
+  if (!canEdit()) return;
+  const data = current();
+  setState({
+    ...data,
+    checklist: data.checklist.map((c) => (c.id === id ? { ...c, assignee: assignee ?? undefined } : c)),
+  });
+  persist(async (sb) => check(await sb.from("checklist_items").update({ assignee }).eq("id", id)));
+}
+
 /** 준비물 삭제 */
 export function deleteChecklistItem(id: string) {
   if (!canEdit()) return;
