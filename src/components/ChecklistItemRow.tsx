@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ChecklistItem } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { coupangSearchUrl, shoppingKeyword } from "@/lib/shopping";
+import { coupangSearchUrl, openCoupangSearch, shoppingKeyword } from "@/lib/shopping";
 import { canEdit, deleteChecklistItem, renameChecklistItem, toggleChecklistItem } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 
@@ -98,11 +98,17 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
 
       {keyword && (
         // 앱 안에 담는 장바구니처럼 보이지 않게: 돋보기(검색) + 작은 ↗(바깥으로 나감)
+        // 휴대폰은 쿠팡 앱을 먼저, 앱이 없으면 웹 검색 화면
         <a
           href={coupangSearchUrl(keyword)}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`${item.text} 쿠팡에서 검색 (새 창)`}
+          onClick={(e) => {
+            // 휴대폰은 쿠팡 앱을 먼저 열어 보고, 안 되면 웹으로 (shopping.ts)
+            e.preventDefault();
+            openCoupangSearch(keyword);
+          }}
+          aria-label={`${item.text} 쿠팡에서 검색`}
           className="absolute top-2 right-[52px] flex h-11 w-11 items-center justify-center rounded-full text-sky-deep active:bg-sky-soft"
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
