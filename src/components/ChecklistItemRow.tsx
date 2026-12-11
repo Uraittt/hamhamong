@@ -63,7 +63,7 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
     );
   }
 
-  // 아직 안 챙겼고 살 수 있는 물건이면 [쿠팡 ↗] 버튼
+  // 아직 안 챙겼고 살 수 있는 물건이면 [돋보기↗] 버튼 (쿠팡 검색)
   const keyword = item.checked ? null : shoppingKeyword(item.text);
 
   return (
@@ -74,7 +74,7 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
         aria-checked={item.checked}
         {...press}
         className={`flex min-h-14 w-full select-none items-center gap-3 rounded-2xl py-2 pl-4 text-left [-webkit-touch-callout:none] ${
-          keyword ? "pr-32" : "pr-14"
+          keyword ? "pr-24" : "pr-14"
         }`}
       >
         <span
@@ -97,17 +97,22 @@ export default function ChecklistItemRow({ item }: { item: ChecklistItem }) {
       </button>
 
       {keyword && (
-        // 앱 안에 담는 장바구니처럼 보이지 않게, 바깥(쿠팡)으로 나가는 글자 버튼 + ↗
+        // 앱 안에 담는 장바구니처럼 보이지 않게: 돋보기(검색) + 작은 ↗(바깥으로 나감)
         <a
           href={coupangSearchUrl(keyword)}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`${item.text} 쿠팡에서 검색 (새 창)`}
-          className="absolute top-2 right-[52px] flex h-11 items-center"
+          className="absolute top-2 right-[52px] flex h-11 w-11 items-center justify-center rounded-full text-sky-deep active:bg-sky-soft"
         >
-          <span className="flex h-8 items-center gap-0.5 rounded-full border border-line px-2.5 text-sm font-semibold text-sky-deep active:bg-sky-soft">
-            쿠팡 <span aria-hidden>↗</span>
-          </span>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {/* 돋보기 (손잡이는 오른쪽 아래) */}
+            <circle cx="9.5" cy="12.5" r="5.5" />
+            <path d="m13.5 16.5 4.5 4.5" />
+            {/* 작은 바깥 화살표 (오른쪽 위, 돋보기와 떨어뜨려 둠) */}
+            <path d="M18.5 1.5h4v4" strokeWidth="1.8" />
+            <path d="m22.5 1.5-4 4" strokeWidth="1.8" />
+          </svg>
         </a>
       )}
 
