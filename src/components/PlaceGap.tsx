@@ -37,7 +37,7 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
           openDirections(provider, start, end, walkable);
         }}
         aria-label={`${from.name}에서 ${to.name}까지 직선거리 ${distance}${walk ? `, ${walk}` : ""}. 길찾기 열기`}
-        className="flex min-h-11 items-center gap-3 rounded-2xl pl-[29px] text-sm text-ink-muted active:bg-sky-soft"
+        className="flex min-h-11 items-center gap-3 rounded-2xl pl-[23px] text-sm text-ink-muted active:bg-sky-soft"
       >
         {/* 순서 번호 동그라미 아래로 이어지는 점선 */}
         <span aria-hidden className="h-8 border-l-2 border-dashed" style={{ borderColor: color }} />
