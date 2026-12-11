@@ -2,6 +2,7 @@
 // 이름 짝은 docs/데이터구조.md "앱 이름 ↔ DB 이름" 표와 같아요.
 
 import type {
+  BankAccount,
   ChecklistItem,
   ChecklistTemplate,
   ExchangeRate,
@@ -10,6 +11,7 @@ import type {
   Place,
   PlaceCategory,
   Trip,
+  TripBankAccount,
   TripMember,
   WeeklyHours,
 } from "@/types/trip";
@@ -234,4 +236,17 @@ export function templateFromDb(v: unknown): ChecklistTemplate | undefined {
   const t = v as Partial<ChecklistTemplate>;
   if (!Array.isArray(t.overseas) || !Array.isArray(t.domestic) || !Array.isArray(t.common)) return undefined;
   return { overseas: t.overseas, domestic: t.domestic, common: t.common };
+}
+
+// ---------- 정산 계좌 (bank_accounts, trip_bank_accounts) ----------
+
+export type BankAccountRow = { user_id: string; bank: string; number: string; holder: string };
+export type TripBankAccountRow = BankAccountRow & { trip_id: string };
+
+export function bankAccountFromRow(r: BankAccountRow): BankAccount {
+  return { userId: r.user_id, bank: r.bank, number: r.number, holder: r.holder };
+}
+
+export function tripBankAccountFromRow(r: TripBankAccountRow): TripBankAccount {
+  return { ...bankAccountFromRow(r), tripId: r.trip_id };
 }

@@ -7,6 +7,7 @@ import ExpenseRow from "@/components/ExpenseRow";
 import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import RateRow from "@/components/RateRow";
+import SettlementTransfers from "@/components/SettlementTransfers";
 import { tripCurrency } from "@/data/currencies";
 import { EXCHANGE_RATE_ATTRIBUTION_URL } from "@/lib/exchangeRate";
 import { formatMoney, summarize, toKrw } from "@/lib/money";
@@ -101,15 +102,7 @@ export default function BudgetView() {
                 💸 정산
               </h2>
               {summary.transfers.length > 0 ? (
-                <ul className="mt-1 flex flex-col gap-1">
-                  {summary.transfers.map((t) => (
-                    <li key={`${t.from}-${t.to}`} className="text-lg font-bold">
-                      {label(t.from)} → {label(t.to)}{" "}
-                      <span className="text-sky-deep">{formatMoney(t.amount, "KRW")}</span>
-                    </li>
-                  ))}
-                  <li className="text-sm text-ink-muted">이대로 보내면 정산 끝!</li>
-                </ul>
+                <SettlementTransfers data={data} tripId={trip.id} transfers={summary.transfers} label={label} />
               ) : (
                 <p className="mt-1 text-lg font-bold">정산할 돈이 없어요 👍</p>
               )}

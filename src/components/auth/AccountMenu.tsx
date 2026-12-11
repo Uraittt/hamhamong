@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { authErrorMessage, signOut, useAuth } from "@/lib/auth";
 import { clearOfflineCache } from "@/lib/storage";
 
-/** 여행 탭 위쪽 오른쪽: 내 이름 버튼 → 펼치면 로그인한 이메일과 [로그아웃] */
+/** 여행 탭 위쪽 오른쪽: 내 이름 버튼 → 펼치면 로그인한 이메일, [정산 계좌], [로그아웃] */
 export default function AccountMenu() {
   const { user, displayName } = useAuth();
   const [open, setOpen] = useState(false);
@@ -49,6 +50,16 @@ export default function AccountMenu() {
           >
             <p className="px-4 pt-2 pb-1 text-xs text-ink-muted">로그인한 이메일</p>
             <p className="truncate px-4 pb-2 text-sm font-medium">{user.email}</p>
+            <div className="border-t border-line" />
+            <Link
+              href="/account/bank"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex h-11 w-full items-center gap-2 px-4 text-base text-ink active:bg-sky-soft"
+            >
+              <span aria-hidden>🏦</span>
+              정산 계좌
+            </Link>
             <div className="border-t border-line" />
             <button
               type="button"

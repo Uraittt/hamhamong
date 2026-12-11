@@ -19,6 +19,7 @@ const PAGES = [
   "/budget",
   "/budget/new",
   "/trips/new",
+  "/account/bank",
 ];
 
 async function precache() {

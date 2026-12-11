@@ -101,6 +101,17 @@ export type Expense = {
 /** 지출 추가·수정 화면에서 입력하는 부분 */
 export type ExpenseInput = Omit<Expense, "id" | "tripId" | "order">;
 
+/** 정산 때 돈을 받을 계좌 */
+export type BankAccount = {
+  userId: string; // 계좌 주인 (계정 id)
+  bank: string; // 은행 이름 (예: 카카오뱅크)
+  number: string; // 계좌번호 (숫자와 - 만)
+  holder: string; // 예금주
+};
+
+/** 이 여행에서만 받을 계좌 (직접 입력). 없으면 기본 계좌로 받아요 */
+export type TripBankAccount = BankAccount & { tripId: string };
+
 /** 기본 준비물 목록 ([기본 준비물 불러오기]에 쓰는 틀) */
 export type ChecklistTemplate = {
   overseas: string[]; // 해외 여행만
@@ -119,4 +130,7 @@ export type AppData = {
   expenses: Expense[];
   members: TripMember[]; // 내 여행들의 멤버 명단
   checklistTemplate?: ChecklistTemplate; // 사용자가 고친 기본 준비물 (없으면 앱의 기본값)
+  bankAccounts: BankAccount[]; // 기본 정산 계좌: 내 것 + 함께 여행하는 사람 것
+  tripBankAccounts: TripBankAccount[]; // 여행별 받을 계좌 (내 여행들)
+  bankReady: boolean; // 정산 계좌 표가 DB에 있는지 (06_정산계좌.sql 실행 전이면 false)
 };

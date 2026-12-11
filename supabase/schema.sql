@@ -1,5 +1,5 @@
 -- =====================================================================
--- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 0.9)
+-- 햄하몽 Supabase 표(테이블)와 보안 규칙  (데이터 구조 1.1)
 --
 -- 이미 0.7로 만든 프로젝트는 이 파일 대신 supabase/migrations/ 의 파일을 번호 순서대로 실행해요.
 --
@@ -105,6 +105,26 @@ create table public.expenses (
   memo       text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+-- 정산 계좌: 내 기본 계좌 (한 사람에 하나). 06_정산계좌.sql
+create table public.bank_accounts (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  bank       text not null check (char_length(bank) between 1 and 30),
+  number     text not null check (number ~ '^[0-9-]{6,30}$'),   -- 숫자와 - 만
+  holder     text not null check (char_length(holder) between 1 and 30),
+  updated_at timestamptz not null default now()
+);
+
+-- 정산 계좌: 이 여행에서만 받을 계좌 (직접 입력)
+create table public.trip_bank_accounts (
+  trip_id    uuid not null references public.trips (id) on delete cascade,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  bank       text not null check (char_length(bank) between 1 and 30),
+  number     text not null check (number ~ '^[0-9-]{6,30}$'),
+  holder     text not null check (char_length(holder) between 1 and 30),
+  updated_at timestamptz not null default now(),
+  primary key (trip_id, user_id)
 );
 
 -- 자주 찾는 칸에 색인 (목록을 빨리 불러오려고)
@@ -279,6 +299,8 @@ alter table public.trip_invites    enable row level security;
 alter table public.places          enable row level security;
 alter table public.checklist_items enable row level security;
 alter table public.expenses        enable row level security;
+alter table public.bank_accounts      enable row level security;
+alter table public.trip_bank_accounts enable row level security;
 
 -- 로그인 안 한 사람(anon)은 아무 표도 못 봄. 로그인한 사람(authenticated)만 아래 규칙대로
 revoke all on public.profiles, public.trips, public.trip_members, public.trip_invites,
@@ -287,6 +309,8 @@ grant select, insert, update, delete on public.trips, public.places, public.chec
 grant select, insert, update on public.profiles to authenticated;
 grant select, delete on public.trip_members to authenticated;
 grant select, insert, delete on public.trip_invites to authenticated;
+revoke all on public.bank_accounts, public.trip_bank_accounts from anon;
+grant select, insert, update, delete on public.bank_accounts, public.trip_bank_accounts to authenticated;
 
 -- profiles: 내 것 + 같은 여행에 있는 사람 것은 보기, 고치기는 내 것만
 create policy "profiles: 나와 함께하는 사람 보기" on public.profiles
@@ -348,6 +372,36 @@ create policy "expenses: 멤버 전부" on public.expenses
   using (public.is_trip_member(trip_id))
   with check (public.is_trip_member(trip_id));
 
+
+-- bank_accounts: 본인 + 나와 같은 여행에 있는 사람은 보기, 고치기는 본인만
+-- trip_bank_accounts: 그 여행 멤버만 보기, 고치기는 본인만
+create policy "bank_accounts: 나와 함께하는 사람 보기" on public.bank_accounts
+  for select to authenticated
+  using (user_id = (select auth.uid()) or public.shares_trip_with(user_id));
+create policy "bank_accounts: 내 것 만들기" on public.bank_accounts
+  for insert to authenticated
+  with check (user_id = (select auth.uid()));
+create policy "bank_accounts: 내 것 고치기" on public.bank_accounts
+  for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+create policy "bank_accounts: 내 것 지우기" on public.bank_accounts
+  for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+create policy "trip_bank_accounts: 멤버 보기" on public.trip_bank_accounts
+  for select to authenticated
+  using (public.is_trip_member(trip_id));
+create policy "trip_bank_accounts: 내 것 만들기" on public.trip_bank_accounts
+  for insert to authenticated
+  with check (user_id = (select auth.uid()) and public.is_trip_member(trip_id));
+create policy "trip_bank_accounts: 내 것 고치기" on public.trip_bank_accounts
+  for update to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()) and public.is_trip_member(trip_id));
+create policy "trip_bank_accounts: 내 것 지우기" on public.trip_bank_accounts
+  for delete to authenticated
+  using (user_id = (select auth.uid()));
 
 -- ---------------------------------------------------------------------
 -- 4. 실시간 반영 켜기 (한쪽 폰에서 고치면 다른 폰에 바로)

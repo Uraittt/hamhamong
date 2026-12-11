@@ -14,6 +14,7 @@ import { useSyncExternalStore } from "react";
 import type { RealtimeChannel, RealtimePostgresChangesPayload, SupabaseClient } from "@supabase/supabase-js";
 import type {
   AppData,
+  BankAccount,
   ChecklistItem,
   ChecklistTemplate,
   ExchangeRate,
@@ -22,12 +23,14 @@ import type {
   Place,
   PlaceInput,
   Trip,
+  TripBankAccount,
   TripInput,
   TripMember,
 } from "@/types/trip";
 import { DEFAULT_CHECKLIST_TEMPLATE } from "@/data/checklistTemplates";
 import { getSupabase } from "@/lib/supabase";
 import {
+  bankAccountFromRow,
   checklistFromRow,
   checklistToRow,
   expenseFromRow,
@@ -36,12 +39,15 @@ import {
   placeFromRow,
   placeToRow,
   templateFromDb,
+  tripBankAccountFromRow,
   tripFromRow,
   tripToRow,
+  type BankAccountRow,
   type ChecklistRow,
   type ExpenseRow,
   type MemberRow,
   type PlaceRow,
+  type TripBankAccountRow,
   type TripRow,
 } from "@/lib/db";
 
@@ -234,7 +240,15 @@ export async function loadAppDataOrCache(uid: string): Promise<void> {
     } catch {
       // 무시
     }
-    state = { ...cache.data, currentTripId };
+    // 정산 계좌가 생기기 전에 보관한 내용이면 빈 목록으로
+    const d = cache.data as Partial<AppData> & AppData;
+    state = {
+      ...d,
+      bankAccounts: d.bankAccounts ?? [],
+      tripBankAccounts: d.tripBankAccounts ?? [],
+      bankReady: d.bankReady ?? false,
+      currentTripId,
+    };
     emit();
     updateConnection();
   }
@@ -327,6 +341,8 @@ export async function loadAppData(uid: string): Promise<void> {
     expenses = (check(e).data as ExpenseRow[]).map((r) => expenseFromRow(r, memberIdsOf(r.trip_id)));
   }
 
+  const bank = await loadBankAccounts(sb, tripIds);
+
   let currentTripId: string | null = null;
   try {
     currentTripId = window.localStorage.getItem(currentTripKey(uid));
@@ -349,8 +365,34 @@ export async function loadAppData(uid: string): Promise<void> {
     expenses,
     members,
     checklistTemplate: templateFromDb(profileRes.data?.checklist_template),
+    ...bank,
   });
   syncRealtime();
+}
+
+/**
+ * 정산 계좌 불러오기. 보안 규칙 때문에 내 것 + 함께 여행하는 사람 것만 와요.
+ * 06_정산계좌.sql을 아직 실행하지 않아 표가 없으면 빈 목록으로 (다른 기능은 그대로 쓰게)
+ */
+async function loadBankAccounts(
+  sb: Supabase,
+  tripIds: string[],
+): Promise<Pick<AppData, "bankAccounts" | "tripBankAccounts" | "bankReady">> {
+  const [a, t] = await Promise.all([
+    sb.from("bank_accounts").select("user_id, bank, number, holder"),
+    tripIds.length > 0
+      ? sb.from("trip_bank_accounts").select("trip_id, user_id, bank, number, holder").in("trip_id", tripIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (a.error || t.error) {
+    console.warn("정산 계좌를 불러오지 못했어요 (06_정산계좌.sql 실행 전일 수 있어요):", a.error ?? t.error);
+    return { bankAccounts: [], tripBankAccounts: [], bankReady: false };
+  }
+  return {
+    bankAccounts: (a.data as BankAccountRow[]).map(bankAccountFromRow),
+    tripBankAccounts: (t.data as TripBankAccountRow[]).map(tripBankAccountFromRow),
+    bankReady: true,
+  };
 }
 
 /**
@@ -608,9 +650,14 @@ export function leaveTrip(id: string) {
     checklist: data.checklist.filter((c) => c.tripId !== id),
     expenses: data.expenses.filter((e) => e.tripId !== id),
     members: data.members.filter((m) => m.tripId !== id),
+    tripBankAccounts: data.tripBankAccounts.filter((a) => a.tripId !== id),
     currentTripId,
   });
   rememberCurrentTrip(currentTripId);
+  // 이 여행에서만 받으려고 적어 둔 계좌는 나가기 전에 지워요 (남은 멤버에게 계속 보이지 않게)
+  if (data.bankReady && data.tripBankAccounts.some((a) => a.tripId === id && a.userId === me)) {
+    persist(async (sb) => check(await sb.from("trip_bank_accounts").delete().eq("trip_id", id).eq("user_id", me)));
+  }
   persist(async (sb) => check(await sb.from("trip_members").delete().eq("trip_id", id).eq("user_id", me)));
   syncRealtime();
 }
@@ -922,4 +969,70 @@ export function resetChecklistTemplate() {
 /** 지금 보는 여행 (선택된 게 없거나 지워졌으면 첫 번째 여행) */
 export function getCurrentTrip(data: AppData): Trip | null {
   return data.trips.find((t) => t.id === data.currentTripId) ?? data.trips[0] ?? null;
+}
+
+// ---------- 정산 계좌 ----------
+
+export type BankAccountInput = Pick<BankAccount, "bank" | "number" | "holder">;
+
+const accountRow = (a: BankAccountInput) => ({ bank: a.bank, number: a.number, holder: a.holder });
+
+/** 내 기본 정산 계좌 (없으면 undefined) */
+export function getMyBankAccount(data: AppData): BankAccount | undefined {
+  return data.bankAccounts.find((a) => a.userId === data.me);
+}
+
+/** 이 여행에서 내가 직접 입력한 받을 계좌 (없으면 undefined = 기본 계좌로 받기) */
+export function getMyTripBankAccount(data: AppData, tripId: string): TripBankAccount | undefined {
+  return data.tripBankAccounts.find((a) => a.tripId === tripId && a.userId === data.me);
+}
+
+/** 이 여행에서 그 사람이 받을 계좌: 여행별 계좌 → 기본 계좌 → 없음 */
+export function receivingAccount(data: AppData, tripId: string, userId: string): BankAccount | undefined {
+  return (
+    data.tripBankAccounts.find((a) => a.tripId === tripId && a.userId === userId) ??
+    data.bankAccounts.find((a) => a.userId === userId)
+  );
+}
+
+/** 기본 정산 계좌 저장 (있으면 고치기) */
+export function saveMyBankAccount(input: BankAccountInput) {
+  if (!canEdit()) return;
+  const data = current();
+  const me = userId!;
+  const account: BankAccount = { userId: me, ...input };
+  setState({ ...data, bankAccounts: [...data.bankAccounts.filter((a) => a.userId !== me), account] });
+  persist(async (sb) =>
+    check(await sb.from("bank_accounts").upsert({ user_id: me, ...accountRow(input), updated_at: new Date().toISOString() })),
+  );
+}
+
+/** 기본 정산 계좌 지우기 */
+export function deleteMyBankAccount() {
+  if (!canEdit()) return;
+  const data = current();
+  const me = userId!;
+  setState({ ...data, bankAccounts: data.bankAccounts.filter((a) => a.userId !== me) });
+  persist(async (sb) => check(await sb.from("bank_accounts").delete().eq("user_id", me)));
+}
+
+/** 이 여행에서 받을 계좌 정하기. null이면 기본 계좌로 받기 */
+export function setMyTripBankAccount(tripId: string, input: BankAccountInput | null) {
+  if (!canEdit()) return;
+  const data = current();
+  const me = userId!;
+  const others = data.tripBankAccounts.filter((a) => !(a.tripId === tripId && a.userId === me));
+  if (input === null) {
+    setState({ ...data, tripBankAccounts: others });
+    persist(async (sb) => check(await sb.from("trip_bank_accounts").delete().eq("trip_id", tripId).eq("user_id", me)));
+    return;
+  }
+  setState({ ...data, tripBankAccounts: [...others, { tripId, userId: me, ...input }] });
+  persist(async (sb) =>
+    check(
+      await sb
+        .from("trip_bank_accounts")
+        .upsert({ trip_id: tripId, user_id: me, ...accountRow(input), updated_at: new Date().toISOString() }),
+    ),
+  );
 }
