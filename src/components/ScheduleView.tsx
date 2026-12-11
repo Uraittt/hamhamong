@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import PageHeader from "@/components/PageHeader";
 import PlaceCard from "@/components/PlaceCard";
+import PlaceGap from "@/components/PlaceGap";
 import TripMap from "@/components/map/TripMap";
 import { getCurrentTrip, getDayPlaces, setDayOrder, useAppData } from "@/lib/storage";
-import { dayColor } from "@/lib/maps/config";
+import { dayColor, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
 import { dayWeekday, formatDateRange, formatDayDate, formatDuration, tripDayCount } from "@/lib/date";
@@ -77,6 +78,7 @@ export default function ScheduleView() {
     );
   }
 
+  const provider = mapProviderFor(trip);
   const dayCount = tripDayCount(trip.startDate, trip.endDate);
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);
   // 여행 기간보다 뒤 날짜에 있는 장소 = 날짜 미정
@@ -156,16 +158,21 @@ export default function ScheduleView() {
               ) : (
                 <ol className="mb-3 flex flex-col gap-3">
                   {places.map((place, i) => (
-                    <PlaceCard
-                      key={place.id}
-                      place={place}
-                      number={i + 1}
-                      isFirst={i === 0}
-                      isLast={i === places.length - 1}
-                      color={dayColor(day)}
-                      highlighted={place.id === selectedId}
-                      weekday={dayWeekday(trip.startDate, day)}
-                    />
+                    <Fragment key={place.id}>
+                      {/* 앞 장소에서 이 장소까지 거리 (둘 다 위치가 있을 때만) */}
+                      {i > 0 && (
+                        <PlaceGap from={places[i - 1]} to={place} provider={provider} color={dayColor(day)} />
+                      )}
+                      <PlaceCard
+                        place={place}
+                        number={i + 1}
+                        isFirst={i === 0}
+                        isLast={i === places.length - 1}
+                        color={dayColor(day)}
+                        highlighted={place.id === selectedId}
+                        weekday={dayWeekday(trip.startDate, day)}
+                      />
+                    </Fragment>
                   ))}
                 </ol>
               )}
