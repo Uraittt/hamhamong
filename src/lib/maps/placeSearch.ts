@@ -37,7 +37,26 @@ function googleCategory(types: string[]): PlaceCategory | null {
   if (has("lodging", "hotel", "hostel", "resort_hotel", "guest_house", "motel")) return "숙소";
   if (has("restaurant", "food", "meal_takeaway", "bakery", "bar", "ramen_restaurant", "sushi_restaurant"))
     return "맛집";
-  if (has("tourist_attraction", "museum", "park", "amusement_park", "zoo", "aquarium", "art_gallery", "shopping_mall", "point_of_interest"))
+  if (
+    has(
+      "shopping_mall",
+      "department_store",
+      "store",
+      "clothing_store",
+      "shoe_store",
+      "book_store",
+      "electronics_store",
+      "jewelry_store",
+      "supermarket",
+      "grocery_store",
+      "convenience_store",
+      "market",
+      "gift_shop",
+      "drugstore",
+    )
+  )
+    return "쇼핑";
+  if (has("tourist_attraction", "museum", "park", "amusement_park", "zoo", "aquarium", "art_gallery", "point_of_interest"))
     return "관광";
   return null;
 }
@@ -108,6 +127,8 @@ const KAKAO_CATEGORY: Record<string, PlaceCategory> = {
   AD5: "숙소", // 숙박
   AT4: "관광", // 관광명소
   CT1: "관광", // 문화시설
+  MT1: "쇼핑", // 대형마트
+  CS2: "쇼핑", // 편의점
 };
 
 async function createKakaoSearcher(center?: LatLng): Promise<PlaceSearcher> {

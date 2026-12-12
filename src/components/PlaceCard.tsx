@@ -15,6 +15,8 @@ export const CATEGORY_STYLE: Record<PlaceCategory, { icon: string; chip: string 
   맛집: { icon: "🍜", chip: "bg-orange-50 text-orange-600" },
   카페: { icon: "☕", chip: "bg-amber-50 text-amber-700" },
   숙소: { icon: "🏨", chip: "bg-violet-50 text-violet-600" },
+  쇼핑: { icon: "🛍️", chip: "bg-pink-50 text-pink-600" },
+  기타: { icon: "📌", chip: "bg-slate-100 text-slate-600" },
 };
 
 type PlaceCardProps = {

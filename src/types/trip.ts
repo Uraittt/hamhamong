@@ -36,7 +36,8 @@ export type TimeRange = { open: string; close: string };
 /** 요일별 영업시간: [일, 월, 화, 수, 목, 금, 토]. 빈 목록 [] = 그 요일 휴무 */
 export type WeeklyHours = TimeRange[][];
 
-export const PLACE_CATEGORIES = ["관광", "맛집", "카페", "숙소"] as const;
+// 쇼핑·기타는 2026-12-12 추가 (DB: 10_장소카테고리.sql)
+export const PLACE_CATEGORIES = ["관광", "맛집", "카페", "숙소", "쇼핑", "기타"] as const;
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
 /** 일정표의 장소 한 줄 */
