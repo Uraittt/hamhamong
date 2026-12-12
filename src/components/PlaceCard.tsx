@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Place, PlaceCategory } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
 import { deletePlace } from "@/lib/storage";
+import { openPlaceLink } from "@/lib/maps/placeLink";
 import { useLongPress } from "@/lib/useLongPress";
 import { statusOnWeekday } from "@/lib/hours";
 
@@ -146,7 +147,7 @@ export default function PlaceCard({
         items={[
           { label: "수정", href: editHref },
           ...(place.mapUrl
-            ? [{ label: "지도 보기 ↗", onSelect: () => window.open(place.mapUrl, "_blank", "noopener,noreferrer") }]
+            ? [{ label: "지도 보기 ↗", onSelect: () => openPlaceLink(place.mapUrl!) }]
             : []),
           ...(onMoveDay ? [{ label: "다른 Day로 옮기기", onSelect: onMoveDay }] : []),
           { label: "삭제", danger: true, onSelect: handleDelete },

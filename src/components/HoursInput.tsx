@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { WeeklyHours } from "@/types/trip";
 import { WEEKDAY_NAMES, WEEK_ORDER, fromSimpleHours, toSimpleHours } from "@/lib/hours";
+import { openPlaceLink } from "@/lib/maps/placeLink";
 
 type HoursInputProps = {
   initial?: WeeklyHours;
@@ -84,6 +85,11 @@ export default function HoursInput({ initial, inputClass, checkUrl, onChange }: 
           href={checkUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => {
+            // 휴대폰은 카카오맵 앱을 먼저 (홈 화면 앱 위에 흰 브라우저가 남지 않게)
+            e.preventDefault();
+            openPlaceLink(checkUrl);
+          }}
           className="inline-flex h-11 items-center self-start text-sm font-semibold text-sky-deep"
         >
           카카오맵에서 영업시간 확인 ↗
