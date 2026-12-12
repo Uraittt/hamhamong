@@ -289,8 +289,15 @@ export default function ScheduleView() {
           </section>
         )}
 
-        {/* 지도가 접힌 만큼 아래에 빈칸: 페이지 길이가 그대로라서, 짧은 일정에서도 접힘↔펼침이 반복되지 않아요 */}
-        {mapCollapsed && <div aria-hidden className="-mt-8" style={{ height: MAP_SHRINK }} />}
+        {/* 맨 아래 빈칸
+            - 마지막 Day 카드도 지도 바로 아래까지 올라올 수 있을 만큼 (그래야 지도 핀이 따라가요)
+            - 지도가 접혔을 땐 최소 접힌 만큼: 페이지가 짧아도 접힘↔펼침이 반복되지 않아요 */}
+        <div
+          aria-hidden
+          data-schedule-spacer
+          className="-mt-8"
+          style={{ height: mapCollapsed ? Math.max(scroll.bottomSpace, MAP_SHRINK) : scroll.bottomSpace }}
+        />
       </main>
 
       {movingPlace && (
