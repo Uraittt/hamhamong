@@ -12,7 +12,7 @@ const ONE_PLACE_ZOOM = 15;
 // 여러 장소를 맞출 때 이보다 더 가까이 확대하지 않음 (장소들이 바로 붙어 있을 때)
 const MAX_FIT_ZOOM = 15;
 // 일정을 내리면서 장소를 따라갈 때의 확대 정도: 동네와 가까운 다음 장소가 같이 보이는 정도
-const FOCUS_ZOOM = 14;
+const FOCUS_ZOOM = 13; // 2026-12-12 HM 님: 한 단계 덜 확대
 
 // 해외 여행용 구글 지도
 export default function GoogleMapView({ points, fallback, selectedId, focusId, onSelect }: MapViewProps) {

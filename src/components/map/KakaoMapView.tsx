@@ -10,7 +10,7 @@ import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 const LEVEL_CITY = 7;
 const LEVEL_WIDE = 13;
 const LEVEL_ONE_PLACE = 4;
-const LEVEL_FOCUS = 5; // 일정을 내리면서 장소를 따라갈 때: 동네와 가까운 다음 장소가 같이 보이는 정도
+const LEVEL_FOCUS = 6; // (2026-12-12 HM 님: 한 단계 덜 확대) 일정을 내리면서 장소를 따라갈 때: 동네와 가까운 다음 장소가 같이 보이는 정도
 
 /** 핀들이 보이게 지도 맞추기 (멀리 떨어진 곳은 빼고) (핀이 없으면 기본 위치) */
 function fitKakaoMap(

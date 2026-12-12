@@ -66,7 +66,7 @@ create table public.places (
   day          integer not null check (day >= 1),
   sort_order   integer not null default 0,               -- 앱의 order (order는 SQL 예약어라 이름을 바꿈)
   name         text not null,
-  category     text not null check (category in ('관광', '맛집', '카페', '숙소')),
+  category     text not null constraint places_category_check check (category in ('관광', '맛집', '카페', '숙소', '쇼핑', '기타')),  -- 쇼핑·기타는 10_장소카테고리.sql
   time         text,                                     -- "HH:mm"
   memo         text,
   map_url      text,

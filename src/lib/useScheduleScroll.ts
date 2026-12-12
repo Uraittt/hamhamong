@@ -8,13 +8,13 @@ export type ScheduleScroll = {
   stuck: boolean; // 맨 위 고정 영역이 화면 위에 붙어 있는지 (= 목록을 내렸는지)
   stuckCount: number; // 붙은 횟수 (붙을 때마다 1씩 늘어남 → "이번에 붙은 동안"을 구분할 때 씀)
   day: number | null; // 붙어 있을 때, 지금 보고 있는 Day
-  focusId: string | null; // 붙어 있을 때, 목록 가운데쯤 보이는 장소
+  focusId: string | null; // 붙어 있을 때, 지도 바로 아래에 처음 보이는 장소
 };
 
 /**
  * 일정 탭 스크롤 따라가기
  * - 고정 영역(stickyRef)이 위에 붙었는지
- * - 붙어 있으면: 보이는 칸 가운데에 가장 가까운 장소 카드 = 지도가 따라갈 장소, 그 카드의 Day = 지금 Day
+ * - 붙어 있으면: 지도 바로 아래에 처음 보이는 장소 카드 = 지도가 따라갈 장소, 그 카드의 Day = 지금 Day
  *   (보이는 카드가 없으면 고정 영역 바로 아래를 지나간 마지막 Day 칸)
  * Day 칸은 data-day-section="N", 장소 카드는 data-place-id(위치가 있으면 data-located) 로 찾음
  */
@@ -44,18 +44,17 @@ export function useScheduleScroll(stickyRef: RefObject<HTMLElement | null>, enab
       if (stuck) {
         const sections = Array.from(document.querySelectorAll<HTMLElement>("[data-day-section]"));
         const viewBottom = window.innerHeight - TAB_BAR_HEIGHT;
-        const middle = (rect.bottom + viewBottom) / 2;
 
-        // 1) 보이는 칸(고정 영역 아래 ~ 하단 탭 위)의 가운데에 가장 가까운 장소 카드 → 그 카드의 Day
+        // 1) 지도(고정 영역) 바로 아래에 처음 보이는 장소 카드 → 그 카드의 Day (2026-12-12 HM 님)
+        //    카드가 절반 넘게 지도 밑으로 가려지면 다음 카드로 넘어가요
         //    (위치가 있는 카드만: 위치 없는 장소를 볼 때 지도가 갑자기 전체로 바뀌지 않게)
         let best = Infinity;
         for (const sec of sections) {
           sec.querySelectorAll<HTMLElement>("[data-place-id][data-located]").forEach((card) => {
             const r = card.getBoundingClientRect();
-            if (r.bottom <= rect.bottom || r.top >= viewBottom) return;
-            const distance = Math.abs((r.top + r.bottom) / 2 - middle);
-            if (distance < best) {
-              best = distance;
+            if ((r.top + r.bottom) / 2 < rect.bottom || r.top >= viewBottom) return;
+            if (r.top < best) {
+              best = r.top;
               focusId = card.dataset.placeId ?? null;
               day = Number(sec.dataset.daySection);
             }
