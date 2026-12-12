@@ -21,7 +21,7 @@ type TripMapProps = {
 };
 
 const MAP_HEIGHT = 224; // 원래 지도 높이 (px)
-const MAP_COLLAPSED_HEIGHT = 120; // 접었을 때 (약 절반)
+export const MAP_COLLAPSED_HEIGHT = 120; // 접었을 때 (약 절반)
 export const MAP_SHRINK = MAP_HEIGHT - MAP_COLLAPSED_HEIGHT; // 접으면 줄어드는 높이
 
 // 일정 탭 맨 위: Day 고르기 버튼 + 지도 (해외 구글 / 국내 카카오)
@@ -70,6 +70,7 @@ export default function TripMap({
 
       <div className="relative">
         <div
+          data-map-box
           className="relative overflow-hidden rounded-3xl border border-line bg-sky-soft/50 transition-[height] duration-200"
           style={{ height: collapsed ? MAP_COLLAPSED_HEIGHT : MAP_HEIGHT }}
         >
