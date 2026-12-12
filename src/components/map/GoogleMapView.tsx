@@ -5,10 +5,12 @@ import MapStatus from "@/components/map/MapStatus";
 import type { MapViewProps } from "@/components/map/types";
 import { loadGoogleMaps, onGoogleAuthFailure } from "@/lib/maps/loadGoogle";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
-import { fitPadding, focusPosition, groupByDay } from "@/components/map/types";
+import { corePositions, fitPadding, focusPosition, groupByDay } from "@/components/map/types";
 
 // 장소가 하나뿐일 때의 확대 정도
 const ONE_PLACE_ZOOM = 15;
+// 여러 장소를 맞출 때 이보다 더 가까이 확대하지 않음 (장소들이 바로 붙어 있을 때)
+const MAX_FIT_ZOOM = 15;
 // 일정을 내리면서 장소를 따라갈 때의 확대 정도: 동네와 가까운 다음 장소가 같이 보이는 정도
 const FOCUS_ZOOM = 14;
 
@@ -104,7 +106,7 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
 
   // 3) 화면 맞추기
   // - 목록에서 보고 있는 장소가 있으면 그 핀으로 부드럽게 이동 (확대 정도는 그대로)
-  // - 없으면 모든 핀이 보이게
+  // - 없으면 핀들이 보이게 (다른 장소들과 10km 넘게 떨어진 곳은 빼고 맞춤)
   // - 지도 칸 크기가 바뀌면(접기/펼치기) 다시 맞춤
   // 핀을 눌렀을 때는 화면이 움직이지 않아요 (selectedId는 여기 안 씀)
   const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
@@ -125,9 +127,13 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
         map.setCenter({ lat: positions[0][0], lng: positions[0][1] });
         map.setZoom(ONE_PLACE_ZOOM);
       } else {
+        // 공항처럼 멀리 떨어진 곳은 빼고, 모여 있는 장소들이 꽉 차게
         const bounds = new google.maps.LatLngBounds();
-        positions.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
+        corePositions(positions).forEach(([lat, lng]) => bounds.extend({ lat, lng }));
         map.fitBounds(bounds, fitPadding(container));
+        google.maps.event.addListenerOnce(map, "idle", () => {
+          if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM);
+        });
       }
     };
 

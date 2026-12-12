@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import MapStatus from "@/components/map/MapStatus";
-import { fitPadding, focusPosition, groupByDay, type MapViewProps } from "@/components/map/types";
+import { corePositions, fitPadding, focusPosition, groupByDay, type MapViewProps } from "@/components/map/types";
 import { loadKakaoMaps } from "@/lib/maps/loadKakao";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 
@@ -12,7 +12,7 @@ const LEVEL_WIDE = 13;
 const LEVEL_ONE_PLACE = 4;
 const LEVEL_FOCUS = 5; // 일정을 내리면서 장소를 따라갈 때: 동네와 가까운 다음 장소가 같이 보이는 정도
 
-/** 핀이 모두 보이게 지도 맞추기 (핀이 없으면 기본 위치) */
+/** 핀들이 보이게 지도 맞추기 (멀리 떨어진 곳은 빼고) (핀이 없으면 기본 위치) */
 function fitKakaoMap(
   map: kakao.maps.Map,
   positions: [number, number][],
@@ -27,9 +27,12 @@ function fitKakaoMap(
     map.setLevel(LEVEL_ONE_PLACE);
     map.setCenter(new kakao.maps.LatLng(positions[0][0], positions[0][1]));
   } else {
+    // 공항처럼 멀리 떨어진 곳은 빼고, 모여 있는 장소들이 꽉 차게
     const bounds = new kakao.maps.LatLngBounds();
-    positions.forEach(([lat, lng]) => bounds.extend(new kakao.maps.LatLng(lat, lng)));
+    corePositions(positions).forEach(([lat, lng]) => bounds.extend(new kakao.maps.LatLng(lat, lng)));
     map.setBounds(bounds, padding, padding, padding, padding);
+    // 장소들이 바로 붙어 있어도 너무 가까이 확대하지 않게
+    if (map.getLevel() < LEVEL_ONE_PLACE) map.setLevel(LEVEL_ONE_PLACE);
   }
 }
 
