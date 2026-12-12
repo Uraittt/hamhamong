@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import SparkleIcon from "@/components/ai/SparkleIcon";
+import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 
 export type ChatScreen = "schedule" | "checklist" | "budget";
 
@@ -47,6 +48,9 @@ export default function AiChatSheet({
   tripTitle: string;
   onClose: () => void;
 }) {
+  // 팝업이 떠 있는 동안 뒤 화면이 움직이지 않게
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetScrollLock(sheetRef);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 0,
@@ -99,7 +103,7 @@ export default function AiChatSheet({
   const onlyGreeting = messages.length === 1;
 
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="AI 도우미">
+    <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="AI 도우미">
       {/* 어두운 배경: 누르면 닫기 */}
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
 

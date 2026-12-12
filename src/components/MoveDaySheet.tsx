@@ -1,8 +1,10 @@
 "use client";
 
+import { useRef } from "react";
 import { formatDayDate } from "@/lib/date";
 import { dayColor } from "@/lib/maps/config";
 import type { Place, Trip } from "@/types/trip";
+import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 
 type Props = {
   trip: Trip;
@@ -15,9 +17,12 @@ type Props = {
 
 /** 장소 메뉴 → [다른 Day로 옮기기]: Day를 고르면 그 Day의 맨 뒤로 옮겨요 */
 export default function MoveDaySheet({ trip, place, dayCount, countOf, onPick, onClose }: Props) {
+  // 팝업이 떠 있는 동안 뒤 화면이 움직이지 않게
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetScrollLock(sheetRef);
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="옮길 Day 고르기">
+    <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="옮길 Day 고르기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[80dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
         <div className="flex items-center border-b border-line px-5 pt-3 pb-3">

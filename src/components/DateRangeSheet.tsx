@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, formatShort, todayYmd, ymdOf } from "@/lib/date";
+import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 
 type Props = {
   startDate: string; // 이미 고른 날짜 (없으면 "")
@@ -34,6 +35,9 @@ function monthOf(ymd: string): Month {
  * 시작일보다 앞의 날을 누르면 그 날이 새 시작일, 같은 날을 두 번 누르면 당일치기.
  */
 export default function DateRangeSheet({ startDate, endDate, onDone, onClose }: Props) {
+  // 팝업이 떠 있는 동안 뒤 화면이 움직이지 않게
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetScrollLock(sheetRef);
   const [start, setStart] = useState(startDate);
   const [end, setEnd] = useState(endDate);
   const today = todayYmd();
@@ -78,7 +82,7 @@ export default function DateRangeSheet({ startDate, endDate, onDone, onClose }: 
   const guide = start === "" ? "시작일을 골라 주세요" : end === "" ? "종료일을 골라 주세요" : null;
 
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="여행 기간 고르기">
+    <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="여행 기간 고르기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 mx-auto flex h-[85dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
         {/* 제목 + 지금 고른 기간 */}

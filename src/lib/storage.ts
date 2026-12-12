@@ -1042,25 +1042,6 @@ function persistPlaceOrders(changed: Place[]) {
   record(...changed.map((p): Op => ({ kind: "update", table: "places", id: p.id, values: { sort_order: p.order } })));
 }
 
-/** 같은 날 안에서 한 칸 위(-1) 또는 아래(+1)로 */
-export function movePlace(id: string, direction: -1 | 1) {
-  const data = current();
-  const place = data.places.find((p) => p.id === id);
-  if (!place) return;
-  const dayPlaces = getDayPlaces(data, place.tripId, place.day);
-  const index = dayPlaces.findIndex((p) => p.id === id);
-  const neighbor = dayPlaces[index + direction];
-  if (!neighbor) return; // 이미 맨 위/맨 아래
-  // 두 장소의 순서 번호를 맞바꿈
-  const places = data.places.map((p) => {
-    if (p.id === place.id) return { ...p, order: neighbor.order };
-    if (p.id === neighbor.id) return { ...p, order: place.order };
-    return p;
-  });
-  setState({ ...data, places });
-  persistPlaceOrders(places.filter((p) => p.id === place.id || p.id === neighbor.id));
-}
-
 /** 다른 Day로 옮기기 (그 Day의 맨 뒤에 붙음) */
 export function movePlaceToDay(id: string, day: number) {
   const data = current();
@@ -1087,19 +1068,30 @@ export function getTripChecklist(data: AppData, tripId: string): ChecklistItem[]
   return data.checklist.filter((c) => c.tripId === tripId).sort((a, b) => a.order - b.order);
 }
 
-/** 준비물 여러 개 추가 (맨 뒤에). 이미 같은 이름이 있으면 건너뜀. 추가된 개수를 돌려줌 */
-export function addChecklistItems(tripId: string, texts: string[]): number {
+/**
+ * 준비물 여러 개 추가. 이미 같은 이름이 있으면 건너뜀. 추가된 개수를 돌려줌
+ * - "bottom"(기본): 맨 뒤에 (기본 준비물 불러오기 — 틀의 순서 그대로)
+ * - "top": 맨 위에 (입력 칸으로 직접 추가)
+ */
+export function addChecklistItems(tripId: string, texts: string[], where: "top" | "bottom" = "bottom"): number {
   const data = current();
   const existing = getTripChecklist(data, tripId);
   const names = new Set(existing.map((c) => c.text.trim()));
-  let order = existing.length === 0 ? 0 : existing[existing.length - 1].order + 1;
-  const added: ChecklistItem[] = [];
+  const fresh: string[] = [];
   for (const raw of texts) {
     const text = raw.trim();
     if (text === "" || names.has(text)) continue;
     names.add(text);
-    added.push({ id: newId(), tripId, text, checked: false, order: order++ });
+    fresh.push(text);
   }
+  // 맨 위면 지금 가장 작은 순서 번호보다 작게 (음수여도 괜찮아요)
+  let order =
+    existing.length === 0
+      ? 0
+      : where === "top"
+        ? existing[0].order - fresh.length
+        : existing[existing.length - 1].order + 1;
+  const added: ChecklistItem[] = fresh.map((text) => ({ id: newId(), tripId, text, checked: false, order: order++ }));
   if (added.length > 0) {
     setState({ ...data, checklist: [...data.checklist, ...added] });
     record({ kind: "insert", table: "checklist_items", rows: added.map(checklistToRow) });
@@ -1155,9 +1147,17 @@ export function renameChecklistItem(id: string, text: string) {
  */
 export function setChecklistOwner(id: string, owner: ChecklistOwner) {
   const data = current();
+  const item = data.checklist.find((c) => c.id === id);
+  if (!item) return;
   let next = owner;
   if (next.kind === "some" && next.ids.length <= 1) {
     next = next.ids.length === 1 ? { kind: "one", id: next.ids[0] } : { kind: "none" };
+  }
+  // 지금 멤버를 전부 골랐으면 '모두'로 (나중에 들어오는 사람도 자동으로 포함)
+  if (next.kind === "some") {
+    const memberIds = data.members.filter((m) => m.tripId === item.tripId).map((m) => m.userId);
+    const picked = next.ids;
+    if (memberIds.length >= 2 && memberIds.every((m) => picked.includes(m))) next = { kind: "all" };
   }
   const assignee = next.kind === "one" ? next.id : null;
   const all = next.kind === "all";
@@ -1192,6 +1192,19 @@ export function deleteChecklistItem(id: string) {
     checks: data.checks.filter((k) => k.itemId !== id),
   });
   record({ kind: "delete", table: "checklist_items", id });
+}
+
+/** 준비물 여러 개 한 번에 삭제 (목록 편집). 고친 것 1개로 셈 */
+export function deleteChecklistItems(ids: string[]) {
+  if (ids.length === 0) return;
+  const data = current();
+  const gone = new Set(ids);
+  setState({
+    ...data,
+    checklist: data.checklist.filter((c) => !gone.has(c.id)),
+    checks: data.checks.filter((k) => !gone.has(k.itemId)),
+  });
+  record(...ids.map((id): Op => ({ kind: "delete", table: "checklist_items", id })));
 }
 
 // ---------- 가계부 ----------

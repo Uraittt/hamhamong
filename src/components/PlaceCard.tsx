@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Place, PlaceCategory } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { deletePlace, movePlace } from "@/lib/storage";
+import { deletePlace } from "@/lib/storage";
 import { useLongPress } from "@/lib/useLongPress";
 import { statusOnWeekday } from "@/lib/hours";
 
@@ -19,8 +19,6 @@ export const CATEGORY_STYLE: Record<PlaceCategory, { icon: string; chip: string 
 type PlaceCardProps = {
   place: Place;
   number?: number; // 그날의 순서 번호 (날짜 미정이면 없음)
-  isFirst?: boolean;
-  isLast?: boolean;
   color?: string; // 순서 번호 색 (지도의 Day 색과 같게)
   highlighted?: boolean; // 지도에서 핀을 눌렀을 때 잠깐 강조
   weekday?: number; // 이 장소가 있는 Day의 요일 (0=일). 날짜 미정이면 없음
@@ -41,8 +39,6 @@ export type PlaceDrag = {
 export default function PlaceCard({
   place,
   number,
-  isFirst,
-  isLast,
   color,
   highlighted,
   weekday,
@@ -55,7 +51,6 @@ export default function PlaceCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const style = CATEGORY_STYLE[place.category];
   const editHref = `/schedule/places/${place.id}/edit`;
-  const canMove = number !== undefined; // 날짜 미정 장소는 순서 바꾸기 없음
 
   // 탭: 수정 화면 / 길게 누르기: 메뉴
   const press = useLongPress(
@@ -152,12 +147,6 @@ export default function PlaceCard({
           { label: "수정", href: editHref },
           ...(place.mapUrl
             ? [{ label: "지도 보기 ↗", onSelect: () => window.open(place.mapUrl, "_blank", "noopener,noreferrer") }]
-            : []),
-          ...(canMove
-            ? [
-                { label: "↑ 위로", disabled: isFirst, onSelect: () => movePlace(place.id, -1) },
-                { label: "↓ 아래로", disabled: isLast, onSelect: () => movePlace(place.id, 1) },
-              ]
             : []),
           ...(onMoveDay ? [{ label: "다른 Day로 옮기기", onSelect: onMoveDay }] : []),
           { label: "삭제", danger: true, onSelect: handleDelete },

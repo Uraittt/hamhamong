@@ -7,6 +7,11 @@ import { loadGoogleMaps, onGoogleAuthFailure } from "@/lib/maps/loadGoogle";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 import { fitPadding, focusPosition, groupByDay } from "@/components/map/types";
 
+// 장소가 하나뿐일 때의 확대 정도
+const ONE_PLACE_ZOOM = 15;
+// 일정을 내리면서 장소를 따라갈 때의 확대 정도: 동네와 가까운 다음 장소가 같이 보이는 정도
+const FOCUS_ZOOM = 14;
+
 // 해외 여행용 구글 지도
 export default function GoogleMapView({ points, fallback, selectedId, focusId, onSelect }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -118,7 +123,7 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
         map.setZoom(f.wide ? 3 : 12);
       } else if (positions.length === 1) {
         map.setCenter({ lat: positions[0][0], lng: positions[0][1] });
-        map.setZoom(15);
+        map.setZoom(ONE_PLACE_ZOOM);
       } else {
         const bounds = new google.maps.LatLngBounds();
         positions.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
@@ -126,8 +131,16 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
       }
     };
 
-    if (focus) map.panTo({ lat: focus[0], lng: focus[1] });
-    else fitAll();
+    if (focus) {
+      // 보고 있는 장소로: 멀리 보고 있으면 동네가 보이게 확대, 이미 가까우면 부드럽게 이동만
+      const target = { lat: focus[0], lng: focus[1] };
+      if ((map.getZoom() ?? 0) < FOCUS_ZOOM) {
+        map.setZoom(FOCUS_ZOOM);
+        map.setCenter(target);
+      } else {
+        map.panTo(target);
+      }
+    } else fitAll();
 
     // 칸 크기가 바뀔 때 (처음 관찰을 시작할 때 한 번 불리는 것은 건너뜀)
     let first = true;

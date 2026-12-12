@@ -234,8 +234,6 @@ export default function ScheduleView() {
                       <PlaceCard
                         place={place}
                         number={i + 1}
-                        isFirst={i === 0}
-                        isLast={i === places.length - 1}
                         color={dayColor(day)}
                         highlighted={place.id === selectedId}
                         weekday={dayWeekday(trip.startDate, day)}

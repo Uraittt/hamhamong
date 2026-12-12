@@ -10,6 +10,7 @@ import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 const LEVEL_CITY = 7;
 const LEVEL_WIDE = 13;
 const LEVEL_ONE_PLACE = 4;
+const LEVEL_FOCUS = 5; // 일정을 내리면서 장소를 따라갈 때: 동네와 가까운 다음 장소가 같이 보이는 정도
 
 /** 핀이 모두 보이게 지도 맞추기 (핀이 없으면 기본 위치) */
 function fitKakaoMap(
@@ -124,7 +125,11 @@ export default function KakaoMapView({ points, fallback, selectedId, focusId, on
       map.relayout();
       if (focus) {
         const target = new kakao.maps.LatLng(focus[0], focus[1]);
-        if (smooth) map.panTo(target);
+        // 멀리 보고 있으면 동네가 보이게 확대 (숫자가 클수록 멀리), 이미 가까우면 그대로
+        if (map.getLevel() > LEVEL_FOCUS) {
+          map.setLevel(LEVEL_FOCUS);
+          map.setCenter(target);
+        } else if (smooth) map.panTo(target);
         else map.setCenter(target);
       } else {
         fitKakaoMap(map, positions, fallbackNow, fitPadding(container));

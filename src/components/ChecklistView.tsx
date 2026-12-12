@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import ChecklistItemRow from "@/components/ChecklistItemRow";
+import ChecklistSelectRow from "@/components/ChecklistSelectRow";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import EmptyState from "@/components/EmptyState";
 import OtherTripLink from "@/components/OtherTripLink";
@@ -12,6 +13,7 @@ import AssigneeSheet from "@/components/AssigneeSheet";
 import { checklistOwner, checklistProgress, getTripMembers, personLabel } from "@/lib/people";
 import {
   addChecklistItems,
+  deleteChecklistItems,
   getChecklistTemplate,
   getCurrentTrip,
   getTripChecklist,
@@ -30,6 +32,9 @@ export default function ChecklistView() {
   const [draft, setDraft] = useState("");
   const [mineOnly, setMineOnly] = useState(false); // [내 담당]만 보기
   const [assigningId, setAssigningId] = useState<string | null>(null); // 담당자 고르기 창을 연 준비물
+  // 목록 편집: 켜면 체크 칸이 '지울 것 고르기'로 바뀌어요
+  const [editMode, setEditMode] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   if (!data || !trip) {
@@ -52,7 +57,8 @@ export default function ChecklistView() {
   const members = getTripMembers(data, trip.id);
   const shared = members.length > 1;
   const progressOf = (c: ChecklistItem) => checklistProgress(data, c);
-  const filtering = shared && mineOnly;
+  // 편집 중에는 [내 담당]과 상관없이 모든 준비물을 보여줘요
+  const filtering = shared && mineOnly && !editMode;
   // 담당이 '모두'면 누구의, '고른 사람들'이면 그 사람들의 [내 담당]에 들어가요
   const mineItems = allItems.filter((c) => progressOf(c).mine);
   const items = filtering ? mineItems : allItems;
@@ -89,7 +95,38 @@ export default function ChecklistView() {
     return { label: owner.kind === "one" ? name(owner.id) : null, onOpen };
   };
   // 한 줄 그리기: 체크 칸은 내 체크(내가 담당이 아닌 각자 체크 준비물은 다 챙겼는지), 흐리게는 위에서 나눈 기준
+  // 목록 편집: 지울 것 고르기 (지금 목록에 있는 것만 셈)
+  const pickedNow = picked.filter((id) => allItems.some((c) => c.id === id));
+  const allPicked = allItems.length > 0 && pickedNow.length === allItems.length;
+  const togglePick = (id: string) =>
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const startEdit = () => {
+    setPicked([]);
+    setEditMode(true);
+  };
+  const endEdit = () => {
+    setPicked([]);
+    setEditMode(false);
+  };
+  const deletePicked = () => {
+    if (pickedNow.length === 0) return;
+    if (!window.confirm(`준비물 ${pickedNow.length}개를 삭제할까요?`)) return;
+    deleteChecklistItems(pickedNow);
+    endEdit();
+  };
+
   const row = (item: ChecklistItem) => {
+    if (editMode) {
+      return (
+        <ChecklistSelectRow
+          key={item.id}
+          item={item}
+          done={isPacked(item)}
+          selected={pickedNow.includes(item.id)}
+          onToggle={() => togglePick(item.id)}
+        />
+      );
+    }
     const p = progressOf(item);
     return (
       <ChecklistItemRow
@@ -107,7 +144,7 @@ export default function ChecklistView() {
     e.preventDefault();
     if (draft.trim() === "") return;
     // 인터넷이 끊겨서 못 넣었으면(-1) 쓰던 글자는 그대로 둬요
-    if (addChecklistItems(trip.id, [draft]) < 0) return;
+    if (addChecklistItems(trip.id, [draft], "top") < 0) return;
     setDraft("");
     inputRef.current?.focus(); // 이어서 바로 다음 준비물 입력
   };
@@ -115,9 +152,9 @@ export default function ChecklistView() {
   return (
     <>
       <PageHeader title="준비물" subtitle={trip.title} />
-      <main className="flex flex-col gap-5 px-5 pb-8">
+      <main className={`flex flex-col gap-5 px-5 ${editMode ? "pb-28" : "pb-8"}`}>
         <OtherTripLink className="-mb-3" />
-        {items.length > 0 && (
+        {!editMode && items.length > 0 && (
           <section aria-label="챙긴 정도" className="rounded-3xl bg-white p-5 shadow-[0_2px_12px_rgba(24,119,192,0.06)]">
             <p className="text-base font-bold">
               {packed.length === items.length
@@ -142,7 +179,7 @@ export default function ChecklistView() {
           </section>
         )}
 
-        <form onSubmit={handleAdd} className="flex gap-2">
+        <form onSubmit={handleAdd} className={editMode ? "hidden" : "flex gap-2"}>
           <input
             ref={inputRef}
             aria-label="준비물 입력"
@@ -162,28 +199,63 @@ export default function ChecklistView() {
           </button>
         </form>
 
-        {shared && allItems.length > 0 && (
-          // [전체] / [내 담당] 고르기
-          <div role="radiogroup" aria-label="보기" className="-mt-1 flex gap-2">
-            {[
-              { mine: false, label: `전체 ${allItems.length}` },
-              { mine: true, label: `내 담당 ${mineItems.length}` },
-            ].map((o) => (
+        {allItems.length > 0 &&
+          (editMode ? (
+            // 목록 편집 중: 고른 개수 + [전체 선택] + [완료]
+            <div className="-mt-1 flex items-center gap-1">
+              <p className="text-base font-bold" aria-live="polite">
+                {pickedNow.length}개 선택
+              </p>
               <button
-                key={o.label}
                 type="button"
-                role="radio"
-                aria-checked={mineOnly === o.mine}
-                onClick={() => setMineOnly(o.mine)}
-                className={`h-11 rounded-full px-4 text-sm font-semibold ${
-                  mineOnly === o.mine ? "bg-sky-deep text-white" : "border border-line bg-white text-ink-muted active:bg-sky-soft"
-                }`}
+                onClick={() => setPicked(allPicked ? [] : allItems.map((c) => c.id))}
+                className="ml-auto h-11 rounded-full px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
               >
-                {o.label}
+                {allPicked ? "선택 해제" : "전체 선택"}
               </button>
-            ))}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={endEdit}
+                className="h-11 rounded-full bg-sky-deep px-4 text-sm font-semibold text-white active:opacity-80"
+              >
+                완료
+              </button>
+            </div>
+          ) : (
+            <div className="-mt-1 flex items-center gap-2">
+              {shared && (
+                // [전체] / [내 담당] 고르기
+                <div role="radiogroup" aria-label="보기" className="flex gap-2">
+                  {[
+                    { mine: false, label: `전체 ${allItems.length}` },
+                    { mine: true, label: `내 담당 ${mineItems.length}` },
+                  ].map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      role="radio"
+                      aria-checked={mineOnly === o.mine}
+                      onClick={() => setMineOnly(o.mine)}
+                      className={`h-11 rounded-full px-4 text-sm font-semibold ${
+                        mineOnly === o.mine
+                          ? "bg-sky-deep text-white"
+                          : "border border-line bg-white text-ink-muted active:bg-sky-soft"
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={startEdit}
+                className="ml-auto h-11 rounded-full px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+              >
+                편집
+              </button>
+            </div>
+          ))}
 
         {allItems.length === 0 ? (
           <EmptyState
@@ -229,8 +301,8 @@ export default function ChecklistView() {
               </section>
             )}
 
-            {/* 목록이 있어도 기본 준비물을 이어서 쓸 수 있게 */}
-            <div className="flex flex-col items-center gap-1 pt-2">
+            {/* 목록이 있어도 기본 준비물을 이어서 쓸 수 있게 (편집 중엔 숨김) */}
+            <div className={editMode ? "hidden" : "flex flex-col items-center gap-1 pt-2"}>
               {missing.length > 0 && (
                 <button
                   type="button"
@@ -247,6 +319,20 @@ export default function ChecklistView() {
           </>
         )}
       </main>
+
+      {editMode && allItems.length > 0 && (
+        // 목록 편집: 하단 탭 바로 위에 고정된 삭제 버튼 (✨ 버튼보다 위에 덮어요)
+        <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-[480px] border-t border-line bg-white/95 px-5 py-3 backdrop-blur">
+          <button
+            type="button"
+            disabled={pickedNow.length === 0}
+            onClick={deletePicked}
+            className="h-12 w-full rounded-2xl bg-red-600 text-base font-semibold text-white active:opacity-80 disabled:opacity-40"
+          >
+            {pickedNow.length === 0 ? "지울 준비물을 골라 주세요" : `선택한 ${pickedNow.length}개 삭제`}
+          </button>
+        </div>
+      )}
 
       {assigning && (
         <AssigneeSheet

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import AccountText from "@/components/AccountText";
 import BankAccountForm from "@/components/BankAccountForm";
 import { canEdit, getMyBankAccount, getMyTripBankAccount, setMyTripBankAccount, useAppData } from "@/lib/storage";
+import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 
 type Props = { tripId: string; onClose: () => void };
 
@@ -13,6 +14,9 @@ type Props = { tripId: string; onClose: () => void };
  * 등록한 계좌(기본) 또는 이 여행에서만 쓸 계좌(직접 입력) 중에 골라요.
  */
 export default function ReceiveAccountSheet({ tripId, onClose }: Props) {
+  // 팝업이 떠 있는 동안 뒤 화면이 움직이지 않게
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetScrollLock(sheetRef);
   const data = useAppData();
   const tripAccount = data ? getMyTripBankAccount(data, tripId) : undefined;
   const [choice, setChoice] = useState<"default" | "custom">(tripAccount ? "custom" : "default");
@@ -39,7 +43,7 @@ export default function ReceiveAccountSheet({ tripId, onClose }: Props) {
   );
 
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="받을 계좌 고르기">
+    <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="받을 계좌 고르기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
         <div className="flex items-center border-b border-line px-5 pt-3 pb-3">

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ChecklistOwner } from "@/lib/people";
 import type { TripMember } from "@/types/trip";
+import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 
 type Props = {
   itemText: string; // 준비물 이름 (창 위에 보여줌)
@@ -50,8 +51,18 @@ const Tick = () => (
  * - 안 정함
  */
 export default function AssigneeSheet({ itemText, members, labelOf, current, allowGroups, onPick, onClose }: Props) {
+  // 팝업이 떠 있는 동안 뒤 화면이 움직이지 않게
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetScrollLock(sheetRef);
+  // 지금 담당이 체크된 채로 열어요 ('모두'면 멤버 전원)
   const [selected, setSelected] = useState<string[]>(
-    current.kind === "one" ? [current.id] : current.kind === "some" ? current.ids : [],
+    current.kind === "one"
+      ? [current.id]
+      : current.kind === "some"
+        ? current.ids
+        : current.kind === "all"
+          ? members.map((m) => m.userId)
+          : [],
   );
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -61,15 +72,19 @@ export default function AssigneeSheet({ itemText, members, labelOf, current, all
     });
   // 멤버 순서대로
   const picked = members.map((m) => m.userId).filter((id) => selected.includes(id));
+  // 전원을 고르면 '모두'로 저장돼요 (나중에 들어올 사람 포함)
+  const everyone = members.length >= 2 && picked.length === members.length;
   const confirmLabel =
     picked.length === 0
       ? "챙길 사람을 골라 주세요"
       : picked.length === 1
         ? `${withRo(labelOf(picked[0]))} 정하기`
-        : `${picked.length}명으로 정하기 (각자 체크)`;
+        : everyone
+          ? "모두로 정하기 (각자 체크)"
+          : `${picked.length}명으로 정하기 (각자 체크)`;
 
   return (
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="담당자 고르기">
+    <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="담당자 고르기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
         <div className="flex items-center border-b border-line px-5 pt-3 pb-3">
