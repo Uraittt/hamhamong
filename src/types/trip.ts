@@ -71,6 +71,7 @@ export type ChecklistItem = {
   order: number;
   assignee?: string; // 담당자 계정 id (없으면 "안 정함")
   assignAll?: boolean; // 담당 = 모두. 켜져 있으면 checked 대신 사람마다 체크(ChecklistCheck)
+  assignees?: string[]; // 담당 = 고른 사람들(계정 id). 있으면 그 사람들만 각자 체크(ChecklistCheck)
 };
 
 /** '모두' 준비물을 한 사람이 챙겼다는 표시 (한 사람에 하나) */

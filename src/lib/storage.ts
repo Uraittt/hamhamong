@@ -31,7 +31,7 @@ import type {
 } from "@/types/trip";
 import { DEFAULT_CHECKLIST_TEMPLATE } from "@/data/checklistTemplates";
 import { getSupabase } from "@/lib/supabase";
-import { ASSIGN_ALL } from "@/lib/people";
+import { checklistOwner, type ChecklistOwner } from "@/lib/people";
 import {
   bankAccountFromRow,
   checkFromRow,
@@ -239,6 +239,7 @@ function applyOp(data: AppData, op: Op): AppData {
       ...checklistToRow(c),
       assignee: c.assignee ?? null,
       assign_all: c.assignAll ?? false,
+      assignees: c.assignees ?? [],
     });
     return { ...data, checklist: apply(data.checklist, toRow, (r) => checklistFromRow(r as unknown as ChecklistRow)) };
   }
@@ -1114,16 +1115,24 @@ function updateChecklistItem(id: string, change: (c: ChecklistItem) => Checklist
   if (item) record({ kind: "update", table: "checklist_items", id, values: { text: item.text, checked: item.checked } });
 }
 
-/** 챙김 표시 켜기/끄기. 담당이 '모두'인 준비물은 내 체크만 켜고 꺼요 */
+/**
+ * 챙김 표시 켜기/끄기.
+ * 담당이 '모두'나 '고른 사람들'이면 내 체크만 켜고 꺼요 (고른 사람들에 내가 없으면 안내만)
+ */
 export function toggleChecklistItem(id: string) {
   const data = current();
   const item = data.checklist.find((c) => c.id === id);
   if (!item) return;
-  if (!item.assignAll) {
+  const owner = checklistOwner(data, item);
+  if (owner.kind === "none" || owner.kind === "one") {
     updateChecklistItem(id, (c) => ({ ...c, checked: !c.checked }));
     return;
   }
   const me = data.me;
+  if (owner.kind === "some" && !owner.ids.includes(me)) {
+    showNotice("이 준비물은 고른 사람만 체크해요.", "담당을 바꾸려면 오른쪽 이름표를 눌러 주세요.");
+    return;
+  }
   const mine = data.checks.find((k) => k.itemId === id && k.userId === me);
   if (mine) {
     setState({ ...data, checks: data.checks.filter((k) => k.id !== mine.id) });
@@ -1140,19 +1149,36 @@ export function renameChecklistItem(id: string, text: string) {
   updateChecklistItem(id, (c) => ({ ...c, text: text.trim() }));
 }
 
-/** 준비물 담당 정하기: 멤버 계정 id, ASSIGN_ALL(모두), null(안 정함) */
-export function setChecklistAssignee(id: string, who: string | null) {
+/**
+ * 준비물 담당 정하기: 안 정함 / 한 명 / 모두 / 고른 사람들.
+ * 고른 사람이 한 명뿐이면 '한 명'으로 저장해요 (체크 하나를 같이 쓰는 예전 방식)
+ */
+export function setChecklistOwner(id: string, owner: ChecklistOwner) {
   const data = current();
-  const all = who === ASSIGN_ALL;
-  const assignee = all ? null : who;
+  let next = owner;
+  if (next.kind === "some" && next.ids.length <= 1) {
+    next = next.ids.length === 1 ? { kind: "one", id: next.ids[0] } : { kind: "none" };
+  }
+  const assignee = next.kind === "one" ? next.id : null;
+  const all = next.kind === "all";
+  const assignees = next.kind === "some" ? next.ids : [];
   setState({
     ...data,
     checklist: data.checklist.map((c) =>
-      c.id === id ? { ...c, assignee: assignee ?? undefined, assignAll: all ? true : undefined } : c,
+      c.id === id
+        ? {
+            ...c,
+            assignee: assignee ?? undefined,
+            assignAll: all ? true : undefined,
+            assignees: assignees.length > 0 ? assignees : undefined,
+          }
+        : c,
     ),
   });
-  // assign_all 칸은 08_준비물모두.sql 실행 뒤에만 있어서, 그 전에는 담당자만 보내요
-  const values: Record<string, unknown> = data.checksReady ? { assignee, assign_all: all } : { assignee };
+  // assign_all·assignees 칸은 08·09 SQL 실행 뒤에만 있어서, 그 전에는 담당자만 보내요
+  const values: Record<string, unknown> = data.checksReady
+    ? { assignee, assign_all: all, assignees }
+    : { assignee };
   record({ kind: "update", table: "checklist_items", id, values });
 }
 

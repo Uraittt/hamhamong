@@ -138,6 +138,7 @@ export type ChecklistRow = {
   sort_order: number;
   assignee?: string | null; // 07_준비물담당자.sql 이전 DB에는 이 칸이 없어요
   assign_all?: boolean; // 08_준비물모두.sql 이전 DB에는 이 칸이 없어요
+  assignees?: string[] | null; // 09_준비물여러명.sql 이전 DB에는 이 칸이 없어요
 };
 
 export function checklistFromRow(r: ChecklistRow): ChecklistItem {
@@ -149,6 +150,7 @@ export function checklistFromRow(r: ChecklistRow): ChecklistItem {
     order: r.sort_order,
     assignee: r.assignee ?? undefined,
     assignAll: r.assign_all ? true : undefined,
+    assignees: r.assignees && r.assignees.length > 0 ? r.assignees : undefined,
   };
 }
 
@@ -157,6 +159,7 @@ export function checklistToRow(c: ChecklistItem): ChecklistRow {
   // 담당자가 있을 때만 보내요 (새 준비물은 늘 "안 정함"이라 SQL 실행 전 DB에서도 저장돼요)
   if (c.assignee) row.assignee = c.assignee;
   if (c.assignAll) row.assign_all = true;
+  if (c.assignees && c.assignees.length > 0) row.assignees = c.assignees;
   return row;
 }
 

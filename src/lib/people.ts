@@ -55,35 +55,58 @@ export function checklistAssignee(data: AppData, tripId: string, assignee: strin
   return data.members.some((m) => m.tripId === tripId && m.userId === assignee) ? assignee : null;
 }
 
-/** 준비물 담당 "모두"를 나타내는 값 (계정 id는 UUID라서 겹치지 않아요) */
-export const ASSIGN_ALL = "all";
+/**
+ * 준비물 담당
+ * - none: 안 정함
+ * - one:  한 명 (준비물 체크 하나를 같이 써요)
+ * - all:  모두 (나중에 들어올 사람 포함, 각자 체크)
+ * - some: 고른 사람들 (그 사람들만 각자 체크)
+ */
+export type ChecklistOwner =
+  | { kind: "none" }
+  | { kind: "one"; id: string }
+  | { kind: "all" }
+  | { kind: "some"; ids: string[] };
 
-/** 준비물 담당: 멤버 계정 id, ASSIGN_ALL(모두), null(안 정함) */
-export function checklistOwner(data: AppData, item: ChecklistItem): string | null {
-  return item.assignAll ? ASSIGN_ALL : checklistAssignee(data, item.tripId, item.assignee);
+/** 준비물 담당 알아내기. 지금 그 여행 멤버가 아닌 사람은 빼요 */
+export function checklistOwner(data: AppData, item: ChecklistItem): ChecklistOwner {
+  if (item.assignAll) return { kind: "all" };
+  if (item.assignees && item.assignees.length > 0) {
+    // 멤버 순서(나 → 들어온 순서)대로
+    const ids = getTripMembers(data, item.tripId)
+      .map((m) => m.userId)
+      .filter((id) => item.assignees!.includes(id));
+    return ids.length > 0 ? { kind: "some", ids } : { kind: "none" };
+  }
+  const one = checklistAssignee(data, item.tripId, item.assignee);
+  return one ? { kind: "one", id: one } : { kind: "none" };
 }
 
 /**
  * 준비물 한 개를 누가 얼마나 챙겼는지.
- * - mine: 내 담당인지 (담당이 '모두'면 멤버 모두에게 내 담당)
- * - myChecked: 내가 챙겼는지 ('모두'는 내 체크, 아니면 준비물 체크)
- * - done: 다 챙겼는지 ('모두'는 지금 멤버 전원이 체크해야)
- * - count/total: '모두'일 때 챙긴 사람 수 / 멤버 수
+ * - mine: 내 담당인지 ('모두'면 멤버 모두에게, '고른 사람들'이면 그 사람들에게)
+ * - canCheck: 내가 체크 칸을 바꿀 수 있는지 ('고른 사람들'에 내가 없으면 false)
+ * - myChecked: 내가 챙겼는지 (각자 체크면 내 체크, 아니면 준비물 체크)
+ * - done: 다 챙겼는지 (각자 체크면 담당 전원이 체크해야)
+ * - count/total: 각자 체크일 때 챙긴 사람 수 / 담당 수
  */
 export function checklistProgress(data: AppData, item: ChecklistItem) {
-  if (!item.assignAll) {
-    const owner = checklistAssignee(data, item.tripId, item.assignee);
-    return { mine: owner === data.me, myChecked: item.checked, done: item.checked, count: 0, total: 0 };
+  const owner = checklistOwner(data, item);
+  if (owner.kind === "none" || owner.kind === "one") {
+    const mine = owner.kind === "one" && owner.id === data.me;
+    return { mine, canCheck: true, myChecked: item.checked, done: item.checked, count: 0, total: 0 };
   }
-  const memberIds = getTripMembers(data, item.tripId).map((m) => m.userId);
+  const group = owner.kind === "all" ? getTripMembers(data, item.tripId).map((m) => m.userId) : owner.ids;
   const checkedBy = new Set(data.checks.filter((k) => k.itemId === item.id).map((k) => k.userId));
-  const count = memberIds.filter((id) => checkedBy.has(id)).length;
+  const count = group.filter((id) => checkedBy.has(id)).length;
+  const inGroup = group.includes(data.me);
   return {
-    mine: true,
+    mine: inGroup,
+    canCheck: inGroup,
     myChecked: checkedBy.has(data.me),
-    done: memberIds.length > 0 && count === memberIds.length,
+    done: group.length > 0 && count === group.length,
     count,
-    total: memberIds.length,
+    total: group.length,
   };
 }
 

@@ -9,13 +9,13 @@ import PageHeader from "@/components/PageHeader";
 import Link from "next/link";
 import { templateItems } from "@/data/checklistTemplates";
 import AssigneeSheet from "@/components/AssigneeSheet";
-import { ASSIGN_ALL, checklistOwner, checklistProgress, getTripMembers, personLabel } from "@/lib/people";
+import { checklistOwner, checklistProgress, getTripMembers, personLabel } from "@/lib/people";
 import {
   addChecklistItems,
   getChecklistTemplate,
   getCurrentTrip,
   getTripChecklist,
-  setChecklistAssignee,
+  setChecklistOwner,
   useAppData,
 } from "@/lib/storage";
 import type { ChecklistItem } from "@/types/trip";
@@ -53,7 +53,7 @@ export default function ChecklistView() {
   const shared = members.length > 1;
   const progressOf = (c: ChecklistItem) => checklistProgress(data, c);
   const filtering = shared && mineOnly;
-  // 담당이 '모두'인 준비물은 누구의 [내 담당]에도 들어가요
+  // 담당이 '모두'면 누구의, '고른 사람들'이면 그 사람들의 [내 담당]에 들어가요
   const mineItems = allItems.filter((c) => progressOf(c).mine);
   const items = filtering ? mineItems : allItems;
   // [내 담당]은 내가 챙겼는지, [전체]는 다 챙겼는지('모두'는 멤버 전원)로 나눠요
@@ -71,23 +71,36 @@ export default function ChecklistView() {
   const rowAssignee = (c: ChecklistItem) => {
     if (!shared) return undefined;
     const onOpen = () => setAssigningId(c.id);
-    const who = checklistOwner(data, c);
-    if (who === ASSIGN_ALL) {
+    const owner = checklistOwner(data, c);
+    const name = (id: string) => personLabel(data, trip.id, id);
+    if (owner.kind === "all" || owner.kind === "some") {
       const { count, total } = progressOf(c);
-      return { label: `모두 ${count}/${total}`, spoken: `모두, ${total}명 중 ${count}명 챙김`, onOpen };
+      // 고른 사람이 (나가서) 한 명만 남았으면 이름으로
+      if (owner.kind === "some" && owner.ids.length === 1) {
+        return { label: name(owner.ids[0]), spoken: `${name(owner.ids[0])}, ${count === 1 ? "챙김" : "아직"}`, onOpen };
+      }
+      const who = owner.kind === "all" ? "모두" : owner.ids.map(name).join(", ");
+      return {
+        label: `${owner.kind === "all" ? "모두" : `${total}명`} ${count}/${total}`,
+        spoken: `${who}, ${total}명 중 ${count}명 챙김`,
+        onOpen,
+      };
     }
-    return { label: who ? personLabel(data, trip.id, who) : null, onOpen };
+    return { label: owner.kind === "one" ? name(owner.id) : null, onOpen };
   };
-  // 한 줄 그리기: 체크 칸은 내 체크, 흐리게는 위에서 나눈 기준
-  const row = (item: ChecklistItem) => (
-    <ChecklistItemRow
-      key={item.id}
-      item={item}
-      checked={progressOf(item).myChecked}
-      done={isPacked(item)}
-      assignee={rowAssignee(item)}
-    />
-  );
+  // 한 줄 그리기: 체크 칸은 내 체크(내가 담당이 아닌 각자 체크 준비물은 다 챙겼는지), 흐리게는 위에서 나눈 기준
+  const row = (item: ChecklistItem) => {
+    const p = progressOf(item);
+    return (
+      <ChecklistItemRow
+        key={item.id}
+        item={item}
+        checked={p.canCheck ? p.myChecked : p.done}
+        done={isPacked(item)}
+        assignee={rowAssignee(item)}
+      />
+    );
+  };
   const missing = template.filter((t) => !names.has(t.trim()));
 
   const handleAdd = (e: React.FormEvent) => {
@@ -241,9 +254,9 @@ export default function ChecklistView() {
           members={members}
           labelOf={(id) => personLabel(data, trip.id, id)}
           current={checklistOwner(data, assigning)}
-          allowAll={data.checksReady}
-          onPick={(id) => {
-            setChecklistAssignee(assigning.id, id);
+          allowGroups={data.checksReady}
+          onPick={(owner) => {
+            setChecklistOwner(assigning.id, owner);
             setAssigningId(null);
           }}
           onClose={() => setAssigningId(null)}

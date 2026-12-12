@@ -86,6 +86,7 @@ create table public.checklist_items (
   checked    boolean not null default false,
   assignee   uuid references auth.users (id) on delete set null,  -- 담당자 (비면 안 정함)
   assign_all boolean not null default false,  -- 담당 = 모두 (각자 체크는 checklist_checks). 08_준비물모두.sql
+  assignees  uuid[] not null default '{}',    -- 담당 = 고른 사람들 (각자 체크는 checklist_checks). 09_준비물여러명.sql
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -235,6 +236,10 @@ begin
   set assignee = null
   where trip_id = old.trip_id and assignee = old.user_id
     and exists (select 1 from public.trips t where t.id = old.trip_id);  -- 여행째 지울 때는 건너뜀
+  update public.checklist_items
+  set assignees = array_remove(assignees, old.user_id)
+  where trip_id = old.trip_id and old.user_id = any (assignees)
+    and exists (select 1 from public.trips t where t.id = old.trip_id);
   return old;
 end;
 $$;
