@@ -93,9 +93,12 @@ export default function PlaceCard({
             {number}
           </span>
         )}
-        <span aria-hidden className="shrink-0 text-base">
-          {style.icon}
-        </span>
+        {/* 항공권으로 넣은 공항(이름이 ✈️·🛬로 시작)은 카테고리 그림을 빼요: 그림이 두 개 겹치지 않게 */}
+        {!/^(✈️|🛬)/u.test(place.name) && (
+          <span aria-hidden className="shrink-0 text-base">
+            {style.icon}
+          </span>
+        )}
         <span className="sr-only">{place.category}</span>
         <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
         {status && !status.open && (

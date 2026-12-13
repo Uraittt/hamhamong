@@ -1049,6 +1049,34 @@ export function addLodging(
   return added;
 }
 
+/**
+ * 여러 장소를 Day별로 맨 앞/맨 끝에 한꺼번에 넣기 ([✈️ 항공권], 2026-12-13)
+ * 한 묶음 안의 순서는 그대로 (예: 출발 공항 → 도착 공항). 보낼 목록 1개로 셈. 넣은 장소를 돌려줘요
+ */
+export function addPlaceBlocks(
+  tripId: string,
+  blocks: { day: number; where: "start" | "end"; places: Omit<PlaceInput, "day">[] }[],
+): Place[] {
+  const data = current();
+  const working = [...data.places];
+  const added: Place[] = [];
+  for (const { day, where, places } of blocks) {
+    if (places.length === 0) continue;
+    const orders = working.filter((p) => p.tripId === tripId && p.day === day).map((p) => p.order);
+    const first =
+      orders.length === 0 ? 0 : where === "end" ? Math.max(...orders) + 1 : Math.min(...orders) - places.length;
+    places.forEach((input, i) => {
+      const place: Place = { id: newId(), tripId, day, order: first + i, ...input };
+      working.push(place);
+      added.push(place);
+    });
+  }
+  if (added.length === 0) return [];
+  setState({ ...data, places: working });
+  record({ kind: "insert", table: "places", rows: added.map(placeToRow) });
+  return added;
+}
+
 /** 장소 수정 (날짜를 바꾸면 새 날짜의 맨 뒤로 이동) */
 export function updatePlace(id: string, input: PlaceInput) {
   const data = current();

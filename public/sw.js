@@ -115,6 +115,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // 이 파일 자신과 Next 개발용 주소는 제외
   if (url.pathname === "/sw.js" || url.pathname.startsWith("/_next/webpack-hmr")) return;
+  // 서버 조회(항공편 등)는 그때그때 새로: 보관하지 않음
+  if (url.pathname.startsWith("/api/")) return;
   if (request.headers.has("range")) return;
 
   if (url.pathname.startsWith("/_next/static/")) {

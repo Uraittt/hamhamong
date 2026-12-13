@@ -8,10 +8,12 @@ import PageHeader from "@/components/PageHeader";
 import TripWeather from "@/components/TripWeather";
 import MoveDaySheet from "@/components/MoveDaySheet";
 import LodgingSheet from "@/components/LodgingSheet";
+import FlightSheet from "@/components/FlightSheet";
+import { flightPlaces } from "@/lib/flights";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { addLodging, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import { addLodging, addPlaceBlocks, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
 import { useDragReorder } from "@/lib/useDragReorder";
 import { dayColor, hasKey, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
@@ -49,6 +51,8 @@ export default function ScheduleView() {
   const [moveId, setMoveId] = useState<string | null>(null);
   // [🏨 숙소] 창
   const [lodgingOpen, setLodgingOpen] = useState(false);
+  // [✈️ 항공권] 창
+  const [flightOpen, setFlightOpen] = useState(false);
 
   // 여행 중이면 처음 열 때 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
   // 여행마다 한 번만: 다른 탭에 갔다 와도 보던 자리는 그대로
@@ -220,8 +224,15 @@ export default function ScheduleView() {
         )}
 
         {/* Day 1 위: 일정 자동으로 채우기 버튼 (2026-12-13 HM 님) */}
-        {hasKey(provider) && (
-          <div className="-mt-4 flex gap-2">
+        <div className="-mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setFlightOpen(true)}
+            className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink active:bg-sky-soft"
+          >
+            <span aria-hidden>✈️</span> 항공권
+          </button>
+          {hasKey(provider) && (
             <button
               type="button"
               onClick={() => setLodgingOpen(true)}
@@ -229,8 +240,8 @@ export default function ScheduleView() {
             >
               <span aria-hidden>🏨</span> 숙소
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {days.map((day) => {
           const places = getDayPlaces(data, trip.id, day);
@@ -350,6 +361,22 @@ export default function ScheduleView() {
           countOf={(day) => getDayPlaces(data, trip.id, day).length}
           onClose={() => setMoveId(null)}
           onPick={handleMovePick}
+        />
+      )}
+
+      {flightOpen && (
+        <FlightSheet
+          trip={trip}
+          onClose={() => setFlightOpen(false)}
+          onAdd={(legs) => {
+            // 가는 편: 그날 맨 앞 / 오는 편: 그날 맨 끝 (출발 공항 → 도착 공항)
+            const added = addPlaceBlocks(
+              trip.id,
+              legs.map((l) => ({ day: l.day, where: l.where, places: flightPlaces(l.flight) })),
+            );
+            setFlightOpen(false);
+            if (added[0]) setTimeout(() => handlePinSelect(added[0].id), 50);
+          }}
         />
       )}
 
