@@ -22,6 +22,8 @@ type PlaceSearchProps = {
   placeholder?: string;
   emptyText?: string; // 결과가 없을 때 안내
   autoFocus?: boolean;
+  // true면 결과를 떠 있는 작은 창 대신 칸 아래에 그냥 나열 (숙소 창: 키패드를 내려도 남고, 창째 끌어서 내려 보기)
+  inline?: boolean;
 };
 
 // 장소 검색 칸 + 결과 목록
@@ -34,6 +36,7 @@ export default function PlaceSearch({
   placeholder,
   emptyText = "검색 결과가 없어요. 아래에 이름만 직접 적어도 저장할 수 있어요.",
   autoFocus = false,
+  inline = false,
 }: PlaceSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
@@ -93,36 +96,44 @@ export default function PlaceSearch({
     }
   };
 
-  const open = focused && state !== "idle";
+  // 나열 방식은 칸에서 커서가 빠져도(키패드를 내려도) 결과를 계속 보여줘요
+  const open = (inline || focused) && state !== "idle";
   const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
   return (
     <div className="relative">
-      <input
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-label="장소 검색"
-        className={`${inputClass} h-12 pl-11`}
-        value={query}
-        onChange={(e) => handleChange(e.target.value)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder={placeholder ?? (provider === "google" ? "구글 지도에서 장소 검색" : "카카오맵에서 장소 검색")}
-        autoFocus={autoFocus}
-        autoComplete="off"
-        enterKeyHint="search"
-      />
-      <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-base">
-        🔍
-      </span>
+      {/* 돋보기는 입력 칸 기준으로 (결과를 칸 아래에 나열할 때도 칸 안에 있게) */}
+      <div className="relative">
+        <input
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-label="장소 검색"
+          className={`${inputClass} h-12 pl-11`}
+          value={query}
+          onChange={(e) => handleChange(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder={placeholder ?? (provider === "google" ? "구글 지도에서 장소 검색" : "카카오맵에서 장소 검색")}
+          autoFocus={autoFocus}
+          autoComplete="off"
+          enterKeyHint="search"
+        />
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-base">
+          🔍
+        </span>
+      </div>
 
       {open && (
         <ul
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-80 overflow-y-auto rounded-2xl border border-line bg-white py-1 shadow-lg"
+          className={
+            inline
+              ? "mt-2 rounded-2xl border border-line bg-white py-1"
+              : "absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-80 overflow-y-auto rounded-2xl border border-line bg-white py-1 shadow-lg"
+          }
         >
           {state === "loading" && results.length === 0 && (
             <li className="px-4 py-3 text-sm text-ink-muted">검색 중…</li>

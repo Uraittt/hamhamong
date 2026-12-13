@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { airportName, fetchFlights, type FlightInfo } from "@/lib/flights";
 import { formatDayDate, tripDayCount } from "@/lib/date";
 import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import type { Trip } from "@/types/trip";
 
 type Props = {
@@ -35,6 +36,8 @@ const hm = (local: string) => local.slice(11, 16);
 export default function FlightSheet({ trip, onAdd, onClose }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
   useSheetScrollLock(sheetRef);
+  // 키패드가 올라오면 시트를 키패드 바로 위로 올리고 보이는 높이 안으로 (가려진 목록도 끌어서 보게)
+  const keyboard = useKeyboardInset();
   const [numbers, setNumbers] = useState<Record<Leg, string>>({ out: "", back: "" });
   const [dates, setDates] = useState<Record<Leg, string>>({ out: trip.startDate, back: trip.endDate });
   const [found, setFound] = useState<Record<Leg, Found>>({ out: { state: "idle" }, back: { state: "idle" } });
@@ -151,7 +154,14 @@ export default function FlightSheet({ trip, onAdd, onClose }: Props) {
   return (
     <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="항공권 넣기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
+      <div
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl"
+        style={
+          keyboard.inset > 0 && keyboard.visibleHeight
+            ? { bottom: keyboard.inset, maxHeight: Math.round(keyboard.visibleHeight * 0.92) }
+            : undefined
+        }
+      >
         <div className="flex items-center border-b border-line px-5 pt-3 pb-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold">✈️ 항공권 넣기</h2>

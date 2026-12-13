@@ -6,6 +6,7 @@ import { formatDayDate } from "@/lib/date";
 import type { LatLng, MapProvider } from "@/lib/maps/config";
 import type { PickedPlace } from "@/lib/maps/placeSearch";
 import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
+import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import type { Trip } from "@/types/trip";
 
 type Props = {
@@ -29,6 +30,8 @@ const inputClass =
 export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, onClose }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
   useSheetScrollLock(sheetRef);
+  // 키패드가 올라오면 시트를 키패드 바로 위로 올리고 보이는 높이 안으로 (가려진 목록도 끌어서 보게)
+  const keyboard = useKeyboardInset();
   const [picked, setPicked] = useState<PickedPlace | null>(null);
   // 처음엔 여행 전체(첫날 체크인 → 마지막 날 체크아웃)
   const [checkIn, setCheckIn] = useState(1);
@@ -50,7 +53,14 @@ export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, 
   return (
     <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="숙소 넣기">
       <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl">
+      <div
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl"
+        style={
+          keyboard.inset > 0 && keyboard.visibleHeight
+            ? { bottom: keyboard.inset, maxHeight: Math.round(keyboard.visibleHeight * 0.92) }
+            : undefined
+        }
+      >
         <div className="flex items-center border-b border-line px-5 pt-3 pb-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold">{picked ? `🏨 ${picked.name}` : "숙소 넣기"}</h2>
@@ -72,13 +82,14 @@ export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, 
 
         <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))]">
           {!picked ? (
-            // ① 숙소 찾기 (검색 목록이 아래로 펼쳐질 자리를 남겨 둬요)
+            // ① 숙소 찾기: 결과는 창 안에 나열 (키패드를 내려도 남고, 창째 끌어서 내려 봐요)
             <div className="min-h-[22rem]">
               <PlaceSearch
                 provider={provider}
                 center={center}
                 inputClass={inputClass}
                 scope="lodging"
+                inline
                 placeholder={provider === "google" ? "숙소 이름 검색 (구글 지도)" : "숙소 이름 검색 (카카오맵)"}
                 emptyText="숙박 시설 중에 찾지 못했어요. 이름을 조금 바꿔 보세요."
                 autoFocus
