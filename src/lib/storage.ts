@@ -1018,8 +1018,9 @@ export function addPlace(tripId: string, input: PlaceInput): Place | null {
 }
 
 /**
- * 숙소 넣기 ([🏨 숙소] 버튼, 2026-12-13 HM 님): 묵는 날마다 맨 끝 + 다음 날(체크아웃 날까지) 맨 앞
- * 예) 체크인 Day 1, 체크아웃 Day 3 → Day 1 끝, Day 2 앞·끝, Day 3 앞. 시각은 넣지 않아요.
+ * 숙소 넣기 ([🏨 숙소] 버튼, 2026-12-13 HM 님): 체크인 날부터 맨 앞·맨 끝, 체크아웃 날은 맨 앞만
+ * 예) 체크인 Day 1, 체크아웃 Day 3 → Day 1 앞·끝, Day 2 앞·끝, Day 3 앞. 시각은 넣지 않아요.
+ * 맨 앞에 항공편(공항)이 있으면 그 뒤에 넣어요.
  * 한 번 고친 것으로 셈(보낼 목록 1개). 넣은 장소들을 돌려줘요 (Day 순)
  */
 export function addLodging(
@@ -1030,22 +1031,52 @@ export function addLodging(
 ): Place[] {
   if (checkOutDay <= checkInDay) return [];
   const data = current();
-  const working = [...data.places];
-  const added: Place[] = [];
-  const dayOrders = (day: number) => working.filter((p) => p.tripId === tripId && p.day === day).map((p) => p.order);
-  const put = (day: number, where: "start" | "end") => {
-    const orders = dayOrders(day);
-    const order = orders.length === 0 ? 0 : where === "end" ? Math.max(...orders) + 1 : Math.min(...orders) - 1;
+  let working = [...data.places];
+  const addedIds = new Set<string>();
+  const dayList = (day: number) =>
+    working.filter((p) => p.tripId === tripId && p.day === day).sort((a, b) => a.order - b.order);
+  const isFlight = (p: Place) => /^(✈️|🛬)/u.test(p.name); // [✈️ 항공권]으로 넣은 공항
+  const newLodging = (day: number, order: number): Place => {
     const place: Place = { id: newId(), tripId, day, order, category: "숙소", ...lodging };
-    working.push(place);
-    added.push(place);
+    addedIds.add(place.id);
+    return place;
   };
+
+  // 맨 앞: 그날 맨 앞이 항공편(공항)이면 그 뒤에 (예: 간사이공항 도착 → 숙소). 사이에 끼우면 뒤 장소들 순서 번호를 다시 매겨요
+  const putStart = (day: number) => {
+    const list = dayList(day);
+    let k = 0;
+    while (k < list.length && isFlight(list[k])) k++;
+    if (k === 0) {
+      working.push(newLodging(day, list.length === 0 ? 0 : list[0].order - 1));
+      return;
+    }
+    const place = newLodging(day, 0);
+    const seq = [...list.slice(0, k), place, ...list.slice(k)];
+    const renumbered = new Map(seq.map((p, i) => [p.id, i]));
+    working = working.map((p) => (renumbered.has(p.id) ? { ...p, order: renumbered.get(p.id)! } : p));
+    working.push({ ...place, order: renumbered.get(place.id)! });
+  };
+  const putEnd = (day: number) => {
+    const list = dayList(day);
+    working.push(newLodging(day, list.length === 0 ? 0 : list[list.length - 1].order + 1));
+  };
+
+  // 체크인 날부터 체크아웃 날까지 맨 앞(아침에 나서는 곳), 체크아웃 날 빼고 맨 끝(밤에 돌아오는 곳)
+  // (2026-12-13 HM 님: 체크인 날도 앞뒤로)
   for (let day = checkInDay; day <= checkOutDay; day++) {
-    if (day > checkInDay) put(day, "start"); // 전날 묵고 아침에 나서는 곳
-    if (day < checkOutDay) put(day, "end"); // 그날 밤 돌아오는 곳
+    putStart(day);
+    if (day < checkOutDay) putEnd(day);
   }
+
+  const added = working.filter((p) => addedIds.has(p.id)).sort((a, b) => a.day - b.day || a.order - b.order);
+  const before = new Map(data.places.map((p) => [p.id, p.order]));
+  const moved = working.filter((p) => !addedIds.has(p.id) && before.get(p.id) !== p.order);
   setState({ ...data, places: working });
-  record({ kind: "insert", table: "places", rows: added.map(placeToRow) });
+  record(
+    { kind: "insert", table: "places", rows: added.map(placeToRow) },
+    ...moved.map((p): Op => ({ kind: "update", table: "places", id: p.id, values: { sort_order: p.order } })),
+  );
   return added;
 }
 
