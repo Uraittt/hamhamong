@@ -81,6 +81,16 @@ export function fitPadding(container: HTMLElement): number {
   return Math.max(16, Math.min(40, Math.round(container.clientHeight / 5)));
 }
 
+/**
+ * 처음 화면을 맞출 때 쓸 핀 위치: [✈️ 항공권]으로 넣은 공항(이름이 ✈️·🛬로 시작)은 빼요
+ * (인천공항까지 넣으면 지도가 한국~일본 전체로 작아져서). 공항만 있으면 그대로 다
+ * 핀과 경로선은 그대로 그려져요
+ */
+export function fitPositionsOf(points: MapPoint[]): [number, number][] {
+  const notAirport = points.filter((p) => !/^(✈️|🛬)/u.test(p.name));
+  return (notAirport.length > 0 ? notAirport : points).map((p) => [p.lat, p.lng]);
+}
+
 /** 이 거리(km)보다 다른 장소들과 멀리 떨어진 곳은 처음 화면 맞출 때 빼요 (예: 공항) */
 const NEAR_KM = 10;
 

@@ -41,12 +41,17 @@ export default function FlightSheet({ trip, onAdd, onClose }: Props) {
 
   const clean = (s: string) => s.toUpperCase().replace(/[\s-]/g, "");
   const valid = (s: string) => /^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(clean(s));
-  const canSearch = valid(numbers.out) && (numbers.back.trim() === "" || valid(numbers.back));
+  // 가는 편·오는 편 중 하나만 넣어도 돼요 (넣은 칸은 편명 모양이 맞아야)
+  const filled = (["out", "back"] as Leg[]).filter((leg) => numbers[leg].trim() !== "");
+  const canSearch = filled.length > 0 && filled.every((leg) => valid(numbers[leg]));
   const loading = found.out.state === "loading" || found.back.state === "loading";
 
   const search = async () => {
-    const legs: Leg[] = numbers.back.trim() ? ["out", "back"] : ["out"];
-    setFound({ out: { state: "loading" }, back: legs.includes("back") ? { state: "loading" } : { state: "idle" } });
+    const legs = filled;
+    setFound({
+      out: legs.includes("out") ? { state: "loading" } : { state: "idle" },
+      back: legs.includes("back") ? { state: "loading" } : { state: "idle" },
+    });
     // 하나씩 차례로 (무료 요금제는 1초에 한 번쯤만 받아서, 동시에 물으면 하나가 막혀요)
     for (const leg of legs) {
       try {
@@ -64,7 +69,12 @@ export default function FlightSheet({ trip, onAdd, onClose }: Props) {
     }
   };
 
-  const ready = found.out.state === "found" && (found.back.state === "found" || found.back.state === "idle");
+  // 하나라도 찾았으면 넣을 수 있어요 (못 찾은 편은 빼고, 2026-12-13 HM 님)
+  const foundLegs = (["out", "back"] as Leg[]).filter((leg) => found[leg].state === "found");
+  const missedLeg = (["out", "back"] as Leg[]).some((leg) => found[leg].state === "none" || found[leg].state === "error");
+  const ready = foundLegs.length > 0 && !loading;
+  const addLabel =
+    missedLeg && foundLegs.length === 1 ? `${foundLegs[0] === "out" ? "가는 편" : "오는 편"}만 일정에 넣기` : "일정에 넣기";
   const legPlan = (leg: Leg) => {
     const f = found[leg].flight!;
     const day = dayOf(trip, f.departure.local.slice(0, 10));
@@ -166,8 +176,9 @@ export default function FlightSheet({ trip, onAdd, onClose }: Props) {
           }}
           className="flex flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-4 pb-[calc(20px+env(safe-area-inset-bottom))]"
         >
+          <p className="-mb-1 text-sm text-ink-muted">둘 중 하나만 넣어도 돼요</p>
           {legInputs("out", "가는 편", "")}
-          {legInputs("back", "오는 편", "(없으면 비워 두세요)")}
+          {legInputs("back", "오는 편", "")}
 
           <button
             type="submit"
@@ -183,12 +194,10 @@ export default function FlightSheet({ trip, onAdd, onClose }: Props) {
           {ready && (
             <button
               type="button"
-              onClick={() =>
-                onAdd([legPlan("out"), ...(found.back.state === "found" ? [legPlan("back")] : [])])
-              }
+              onClick={() => onAdd(foundLegs.map(legPlan))}
               className="h-12 w-full rounded-2xl bg-sky-deep text-base font-semibold text-white active:opacity-80"
             >
-              일정에 넣기
+              {addLabel}
             </button>
           )}
           <p className="text-xs text-ink-muted/80">항공편 정보: AeroDataBox · 시각은 현지 시각(예정)</p>

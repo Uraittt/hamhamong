@@ -22,9 +22,9 @@ const inputClass =
 
 /**
  * [🏨 숙소] 창 (2026-12-13 HM 님)
- * ① 숙박 시설만 검색해서 고르기 → ② 체크인 Day → 체크아웃 Day 고르기(두 번 누르기)
- * → ③ 어디에 들어가는지 미리 보고 [일정에 넣기]
+ * ① 숙박 시설만 검색해서 고르기 → ② 체크인 Day → 체크아웃 Day 고르기(두 번 누르기) → [일정에 넣기]
  * 묵는 날 맨 끝 + 다음 날 맨 앞, 시각은 넣지 않아요
+ * ('이렇게 들어가요' 미리 보기는 HM 님 의견으로 뺌, 2026-12-13)
  */
 export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, onClose }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -46,13 +46,6 @@ export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, 
   };
 
   const nights = checkOut === null ? 0 : checkOut - checkIn;
-  const preview: { day: number; where: string }[] = [];
-  if (checkOut !== null) {
-    for (let d = checkIn; d <= checkOut; d++) {
-      const where = [d > checkIn ? "맨 앞" : null, d < checkOut ? "맨 끝" : null].filter(Boolean).join(" · ");
-      preview.push({ day: d, where });
-    }
-  }
 
   return (
     <div ref={sheetRef} className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="숙소 넣기">
@@ -133,22 +126,6 @@ export default function LodgingSheet({ trip, provider, center, dayCount, onAdd, 
                   })}
                 </div>
               </div>
-
-              {/* ③ 미리 보기 */}
-              {checkOut !== null && (
-                <div className="rounded-2xl bg-cloud px-4 py-3">
-                  <p className="mb-1 text-sm font-semibold">이렇게 들어가요</p>
-                  <ul className="flex flex-col gap-1 text-sm">
-                    {preview.map((p) => (
-                      <li key={p.day} className="flex gap-2">
-                        <span className="w-14 shrink-0 font-semibold text-ink-muted">Day {p.day}</span>
-                        <span className="w-20 shrink-0 text-ink-muted">{p.where}</span>
-                        <span className="min-w-0 truncate">🏨 {picked.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
 
               <button
                 type="button"

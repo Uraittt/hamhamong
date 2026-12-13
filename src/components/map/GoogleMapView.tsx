@@ -9,6 +9,7 @@ import {
   FOCUS_PAD,
   FOCUS_ZOOM_RANGE,
   corePositions,
+  fitPositionsOf,
   fitPadding,
   focusFrame,
   groupByDay,
@@ -116,7 +117,7 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
   // - 없으면 핀들이 보이게 (다른 장소들과 10km 넘게 떨어진 곳은 빼고 맞춤)
   // - 지도 칸 크기가 바뀌면(접기/펼치기) 다시 맞춤
   // 핀을 눌렀을 때는 화면이 움직이지 않아요 (selectedId는 여기 안 씀)
-  const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
+  const positionsKey = JSON.stringify(fitPositionsOf(points));
   const focusKey = JSON.stringify(focusFrame(points, focusId));
   useEffect(() => {
     const map = mapRef.current;

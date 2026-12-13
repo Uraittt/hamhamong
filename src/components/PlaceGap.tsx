@@ -20,6 +20,18 @@ export default function PlaceGap({ from, to, provider, color }: PlaceGapProps) {
   }
 
   const distance = formatDistance(leg.km);
+
+  // [✈️ 항공권]으로 넣은 '출발 공항 → 도착 공항' 사이는 비행 구간: 길찾기·우버 대신 "✈️ 비행"만
+  if (/^✈️/u.test(from.name) && /^🛬/u.test(to.name)) {
+    return (
+      <li className="-my-1.5 flex min-h-11 list-none items-center gap-3 pl-[23px] text-sm text-ink-muted">
+        <span aria-hidden className="h-8 border-l-2 border-dashed" style={{ borderColor: color }} />
+        <span>
+          <span aria-hidden>✈️</span> 비행 · {distance}
+        </span>
+      </li>
+    );
+  }
   const walk = leg.walkMinutes !== null ? `걸어서 약 ${leg.walkMinutes}분` : null;
   const walkable = leg.walkMinutes !== null;
   const start: Spot = { name: from.name, lat: from.lat, lng: from.lng, googlePlaceId: googlePlaceIdFrom(from.mapUrl) };

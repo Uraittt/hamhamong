@@ -6,6 +6,7 @@ import {
   FOCUS_PAD,
   FOCUS_ZOOM_RANGE,
   corePositions,
+  fitPositionsOf,
   fitPadding,
   focusFrame,
   groupByDay,
@@ -123,7 +124,7 @@ export default function KakaoMapView({ points, fallback, selectedId, focusId, on
   // - 목록에서 보고 있는 장소가 있으면 그 핀을 가운데로, 앞·뒤 장소가 같이 보이게 확대 정도를 맞춤
   // - 없으면 모든 핀이 보이게
   // - 지도 칸 크기가 바뀔 때(접기/펼치기)도 다시 맞춤
-  const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
+  const positionsKey = JSON.stringify(fitPositionsOf(points));
   const focusKey = JSON.stringify(focusFrame(points, focusId));
   useEffect(() => {
     const map = mapRef.current;
