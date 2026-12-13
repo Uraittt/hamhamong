@@ -7,6 +7,7 @@ import {
   type PickedPlace,
   type PlaceSearcher,
   type PlaceSuggestion,
+  type SearchScope,
 } from "@/lib/maps/placeSearch";
 
 const MIN_LENGTH = 2; // 두 글자 이상 쳐야 검색 (요청 아끼기)
@@ -17,10 +18,23 @@ type PlaceSearchProps = {
   center?: LatLng; // 이 근처 결과를 먼저
   inputClass: string;
   onPick: (place: PickedPlace) => void;
+  scope?: SearchScope; // "lodging"이면 숙박 시설만 ([🏨 숙소] 창)
+  placeholder?: string;
+  emptyText?: string; // 결과가 없을 때 안내
+  autoFocus?: boolean;
 };
 
 // 장소 검색 칸 + 결과 목록
-export default function PlaceSearch({ provider, center, inputClass, onPick }: PlaceSearchProps) {
+export default function PlaceSearch({
+  provider,
+  center,
+  inputClass,
+  onPick,
+  scope = "all",
+  placeholder,
+  emptyText = "검색 결과가 없어요. 아래에 이름만 직접 적어도 저장할 수 있어요.",
+  autoFocus = false,
+}: PlaceSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PlaceSuggestion[]>([]);
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -34,7 +48,7 @@ export default function PlaceSearch({ provider, center, inputClass, onPick }: Pl
   // 지도 스크립트는 처음 검색할 때 한 번만 불러옴
   const getSearcher = () => {
     if (!searcher.current) {
-      searcher.current = createPlaceSearcher(provider, center);
+      searcher.current = createPlaceSearcher(provider, center, scope);
       searcher.current.catch(() => (searcher.current = null)); // 실패하면 다음에 다시 시도
     }
     return searcher.current;
@@ -95,7 +109,8 @@ export default function PlaceSearch({ provider, center, inputClass, onPick }: Pl
         onChange={(e) => handleChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder={provider === "google" ? "구글 지도에서 장소 검색" : "카카오맵에서 장소 검색"}
+        placeholder={placeholder ?? (provider === "google" ? "구글 지도에서 장소 검색" : "카카오맵에서 장소 검색")}
+        autoFocus={autoFocus}
         autoComplete="off"
         enterKeyHint="search"
       />
@@ -113,9 +128,7 @@ export default function PlaceSearch({ provider, center, inputClass, onPick }: Pl
             <li className="px-4 py-3 text-sm text-ink-muted">검색 중…</li>
           )}
           {state === "done" && results.length === 0 && (
-            <li className="px-4 py-3 text-sm text-ink-muted">
-              검색 결과가 없어요. 아래에 이름만 직접 적어도 저장할 수 있어요.
-            </li>
+            <li className="px-4 py-3 text-sm text-ink-muted">{emptyText}</li>
           )}
           {state === "error" && (
             <li className="px-4 py-3 text-sm text-red-500">

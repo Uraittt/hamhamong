@@ -77,7 +77,7 @@ declare namespace kakao.maps {
       keywordSearch(
         keyword: string,
         callback: (result: PlacesSearchResultItem[], status: string) => void,
-        options?: { location?: LatLng; radius?: number; sort?: string; size?: number },
+        options?: { location?: LatLng; radius?: number; sort?: string; size?: number; category_group_code?: string },
       ): void;
     }
   }

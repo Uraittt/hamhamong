@@ -61,7 +61,10 @@ function googleCategory(types: string[]): PlaceCategory | null {
   return null;
 }
 
-async function createGoogleSearcher(center?: LatLng): Promise<PlaceSearcher> {
+/** 검색 범위: 모든 장소 / 숙박 시설만 ([🏨 숙소] 버튼) */
+export type SearchScope = "all" | "lodging";
+
+async function createGoogleSearcher(center?: LatLng, scope: SearchScope = "all"): Promise<PlaceSearcher> {
   await loadGoogleMaps();
   const { AutocompleteSuggestion, AutocompleteSessionToken } = (await google.maps.importLibrary(
     "places",
@@ -79,6 +82,8 @@ async function createGoogleSearcher(center?: LatLng): Promise<PlaceSearcher> {
         language: "ko",
         // 여행 도시 근처 결과를 먼저 (반경 50km)
         ...(center ? { locationBias: { center, radius: 50000 } } : {}),
+        // 숙소 찾기면 숙박 시설만 (호텔·호스텔·료칸 등은 모두 lodging 아래)
+        ...(scope === "lodging" ? { includedPrimaryTypes: ["lodging"] } : {}),
       });
       predictions.clear();
       return suggestions
@@ -131,7 +136,7 @@ const KAKAO_CATEGORY: Record<string, PlaceCategory> = {
   CS2: "쇼핑", // 편의점
 };
 
-async function createKakaoSearcher(center?: LatLng): Promise<PlaceSearcher> {
+async function createKakaoSearcher(center?: LatLng, scope: SearchScope = "all"): Promise<PlaceSearcher> {
   await loadKakaoMaps();
   const places = new kakao.maps.services.Places();
   const results = new Map<string, kakao.maps.services.PlacesSearchResultItem>();
@@ -147,6 +152,8 @@ async function createKakaoSearcher(center?: LatLng): Promise<PlaceSearcher> {
         },
         {
           size: MAX_RESULTS,
+          // 숙소 찾기면 숙박(AD5)만
+          ...(scope === "lodging" ? { category_group_code: "AD5" } : {}),
           // 여행 도시 반경 20km 안에서 먼저 찾기
           ...(nearby && center
             ? { location: new kakao.maps.LatLng(center.lat, center.lng), radius: 20000 }
@@ -213,6 +220,10 @@ async function createKakaoSearcher(center?: LatLng): Promise<PlaceSearcher> {
   };
 }
 
-export function createPlaceSearcher(provider: MapProvider, center?: LatLng): Promise<PlaceSearcher> {
-  return provider === "google" ? createGoogleSearcher(center) : createKakaoSearcher(center);
+export function createPlaceSearcher(
+  provider: MapProvider,
+  center?: LatLng,
+  scope: SearchScope = "all",
+): Promise<PlaceSearcher> {
+  return provider === "google" ? createGoogleSearcher(center, scope) : createKakaoSearcher(center, scope);
 }

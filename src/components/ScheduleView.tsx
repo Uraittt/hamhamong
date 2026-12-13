@@ -7,12 +7,13 @@ import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
 import TripWeather from "@/components/TripWeather";
 import MoveDaySheet from "@/components/MoveDaySheet";
+import LodgingSheet from "@/components/LodgingSheet";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import { addLodging, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
 import { useDragReorder } from "@/lib/useDragReorder";
-import { dayColor, mapProviderFor } from "@/lib/maps/config";
+import { dayColor, hasKey, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
 import { dayWeekday, formatDateRange, formatDayDate, formatDuration, todayTripDay, tripDayCount } from "@/lib/date";
@@ -46,6 +47,8 @@ export default function ScheduleView() {
   );
   // [다른 Day로 옮기기] 창을 띄운 장소
   const [moveId, setMoveId] = useState<string | null>(null);
+  // [🏨 숙소] 창
+  const [lodgingOpen, setLodgingOpen] = useState(false);
 
   // 여행 중이면 처음 열 때 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
   // 여행마다 한 번만: 다른 탭에 갔다 와도 보던 자리는 그대로
@@ -216,6 +219,19 @@ export default function ScheduleView() {
           </p>
         )}
 
+        {/* Day 1 위: 일정 자동으로 채우기 버튼 (2026-12-13 HM 님) */}
+        {hasKey(provider) && (
+          <div className="-mt-4 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setLodgingOpen(true)}
+              className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink active:bg-sky-soft"
+            >
+              <span aria-hidden>🏨</span> 숙소
+            </button>
+          </div>
+        )}
+
         {days.map((day) => {
           const places = getDayPlaces(data, trip.id, day);
           const locatedCount = places.filter((p) => p.lat !== undefined && p.lng !== undefined).length;
@@ -334,6 +350,27 @@ export default function ScheduleView() {
           countOf={(day) => getDayPlaces(data, trip.id, day).length}
           onClose={() => setMoveId(null)}
           onPick={handleMovePick}
+        />
+      )}
+
+      {lodgingOpen && (
+        <LodgingSheet
+          trip={trip}
+          provider={provider}
+          center={trip.cityCenter ?? (points[0] ? { lat: points[0].lat, lng: points[0].lng } : undefined)}
+          dayCount={dayCount}
+          onClose={() => setLodgingOpen(false)}
+          onAdd={(lodging, checkIn, checkOut) => {
+            const added = addLodging(
+              trip.id,
+              { name: lodging.name, mapUrl: lodging.mapUrl, lat: lodging.lat, lng: lodging.lng, hours: lodging.hours, hoursSource: lodging.hours ? "google" : undefined },
+              checkIn,
+              checkOut,
+            );
+            setLodgingOpen(false);
+            // 체크인 날 넣은 숙소로 가서 잠깐 강조
+            if (added[0]) setTimeout(() => handlePinSelect(added[0].id), 50);
+          }}
         />
       )}
 

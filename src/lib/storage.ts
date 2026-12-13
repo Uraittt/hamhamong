@@ -1017,6 +1017,38 @@ export function addPlace(tripId: string, input: PlaceInput): Place | null {
   return place;
 }
 
+/**
+ * 숙소 넣기 ([🏨 숙소] 버튼, 2026-12-13 HM 님): 묵는 날마다 맨 끝 + 다음 날(체크아웃 날까지) 맨 앞
+ * 예) 체크인 Day 1, 체크아웃 Day 3 → Day 1 끝, Day 2 앞·끝, Day 3 앞. 시각은 넣지 않아요.
+ * 한 번 고친 것으로 셈(보낼 목록 1개). 넣은 장소들을 돌려줘요 (Day 순)
+ */
+export function addLodging(
+  tripId: string,
+  lodging: Omit<PlaceInput, "day" | "category" | "time">,
+  checkInDay: number,
+  checkOutDay: number,
+): Place[] {
+  if (checkOutDay <= checkInDay) return [];
+  const data = current();
+  const working = [...data.places];
+  const added: Place[] = [];
+  const dayOrders = (day: number) => working.filter((p) => p.tripId === tripId && p.day === day).map((p) => p.order);
+  const put = (day: number, where: "start" | "end") => {
+    const orders = dayOrders(day);
+    const order = orders.length === 0 ? 0 : where === "end" ? Math.max(...orders) + 1 : Math.min(...orders) - 1;
+    const place: Place = { id: newId(), tripId, day, order, category: "숙소", ...lodging };
+    working.push(place);
+    added.push(place);
+  };
+  for (let day = checkInDay; day <= checkOutDay; day++) {
+    if (day > checkInDay) put(day, "start"); // 전날 묵고 아침에 나서는 곳
+    if (day < checkOutDay) put(day, "end"); // 그날 밤 돌아오는 곳
+  }
+  setState({ ...data, places: working });
+  record({ kind: "insert", table: "places", rows: added.map(placeToRow) });
+  return added;
+}
+
 /** 장소 수정 (날짜를 바꾸면 새 날짜의 맨 뒤로 이동) */
 export function updatePlace(id: string, input: PlaceInput) {
   const data = current();
