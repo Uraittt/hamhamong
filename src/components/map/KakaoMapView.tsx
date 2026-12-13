@@ -2,7 +2,18 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import MapStatus from "@/components/map/MapStatus";
-import { corePositions, fitPadding, focusPosition, groupByDay, type MapViewProps } from "@/components/map/types";
+import {
+  FOCUS_PAD,
+  FOCUS_ZOOM_RANGE,
+  corePositions,
+  fitPadding,
+  focusFrame,
+  groupByDay,
+  kakaoLevelFor,
+  zoomForFrame,
+  type FocusFrame,
+  type MapViewProps,
+} from "@/components/map/types";
 import { loadKakaoMaps } from "@/lib/maps/loadKakao";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 
@@ -10,7 +21,6 @@ import { createPinElement, type MapPoint } from "@/lib/maps/pin";
 const LEVEL_CITY = 7;
 const LEVEL_WIDE = 13;
 const LEVEL_ONE_PLACE = 4;
-const LEVEL_FOCUS = 6; // (2026-12-12 HM 님: 한 단계 덜 확대) 일정을 내리면서 장소를 따라갈 때: 동네와 가까운 다음 장소가 같이 보이는 정도
 
 /** 핀들이 보이게 지도 맞추기 (멀리 떨어진 곳은 빼고) (핀이 없으면 기본 위치) */
 function fitKakaoMap(
@@ -110,27 +120,32 @@ export default function KakaoMapView({ points, fallback, selectedId, focusId, on
   }, [status, pointsKey, selectedId]);
 
   // 3) 화면 맞추기
-  // - 목록에서 보고 있는 장소가 있으면 그 핀으로 부드럽게 이동, 없으면 모든 핀이 보이게
+  // - 목록에서 보고 있는 장소가 있으면 그 핀을 가운데로, 앞·뒤 장소가 같이 보이게 확대 정도를 맞춤
+  // - 없으면 모든 핀이 보이게
   // - 지도 칸 크기가 바뀔 때(접기/펼치기)도 다시 맞춤
   const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
-  const focusKey = JSON.stringify(focusPosition(points, focusId));
+  const focusKey = JSON.stringify(focusFrame(points, focusId));
   useEffect(() => {
     const map = mapRef.current;
     const container = containerRef.current;
     if (status !== "ready" || !map || !container) return;
     const positions: [number, number][] = JSON.parse(positionsKey);
-    const focus: [number, number] | null = JSON.parse(focusKey);
+    const frame: FocusFrame | null = JSON.parse(focusKey);
+    const focus = frame?.center ?? null;
 
     const fallbackNow = getFallback();
 
     const place = (smooth: boolean) => {
       // 카카오 지도는 만들 때의 칸 크기를 기억해서, 크기가 바뀌면 중심이 어긋나요 → 다시 재기
       map.relayout();
-      if (focus) {
+      if (frame && focus) {
         const target = new kakao.maps.LatLng(focus[0], focus[1]);
-        // 멀리 보고 있으면 동네가 보이게 확대 (숫자가 클수록 멀리), 이미 가까우면 그대로
-        if (map.getLevel() > LEVEL_FOCUS) {
-          map.setLevel(LEVEL_FOCUS);
+        // 앞·뒤 장소 거리에 맞는 단계로 (가까우면 더 확대, 멀면 덜), 같으면 부드럽게 이동만
+        const level = kakaoLevelFor(
+          zoomForFrame(frame, container.clientWidth, FOCUS_PAD, FOCUS_ZOOM_RANGE),
+        );
+        if (map.getLevel() !== level) {
+          map.setLevel(level);
           map.setCenter(target);
         } else if (smooth) map.panTo(target);
         else map.setCenter(target);

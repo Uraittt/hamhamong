@@ -5,14 +5,21 @@ import MapStatus from "@/components/map/MapStatus";
 import type { MapViewProps } from "@/components/map/types";
 import { loadGoogleMaps, onGoogleAuthFailure } from "@/lib/maps/loadGoogle";
 import { createPinElement, type MapPoint } from "@/lib/maps/pin";
-import { corePositions, fitPadding, focusPosition, groupByDay } from "@/components/map/types";
+import {
+  FOCUS_PAD,
+  FOCUS_ZOOM_RANGE,
+  corePositions,
+  fitPadding,
+  focusFrame,
+  groupByDay,
+  zoomForFrame,
+  type FocusFrame,
+} from "@/components/map/types";
 
 // 장소가 하나뿐일 때의 확대 정도
 const ONE_PLACE_ZOOM = 15;
 // 여러 장소를 맞출 때 이보다 더 가까이 확대하지 않음 (장소들이 바로 붙어 있을 때)
 const MAX_FIT_ZOOM = 15;
-// 일정을 내리면서 장소를 따라갈 때의 확대 정도: 동네와 가까운 다음 장소가 같이 보이는 정도
-const FOCUS_ZOOM = 13; // 2026-12-12 HM 님: 한 단계 덜 확대
 
 // 해외 여행용 구글 지도
 export default function GoogleMapView({ points, fallback, selectedId, focusId, onSelect }: MapViewProps) {
@@ -105,18 +112,21 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
   }, [status, pointsKey, selectedId]);
 
   // 3) 화면 맞추기
-  // - 목록에서 보고 있는 장소가 있으면 그 핀으로 부드럽게 이동 (확대 정도는 그대로)
+  // - 목록에서 보고 있는 장소가 있으면 그 핀을 가운데로, 앞·뒤 장소가 같이 보이게 확대 정도를 맞춤
   // - 없으면 핀들이 보이게 (다른 장소들과 10km 넘게 떨어진 곳은 빼고 맞춤)
   // - 지도 칸 크기가 바뀌면(접기/펼치기) 다시 맞춤
   // 핀을 눌렀을 때는 화면이 움직이지 않아요 (selectedId는 여기 안 씀)
   const positionsKey = JSON.stringify(points.map((p) => [p.lat, p.lng]));
-  const focusKey = JSON.stringify(focusPosition(points, focusId));
+  const focusKey = JSON.stringify(focusFrame(points, focusId));
   useEffect(() => {
     const map = mapRef.current;
     const container = containerRef.current;
     if (status !== "ready" || !map || !container) return;
     const positions: [number, number][] = JSON.parse(positionsKey);
-    const focus: [number, number] | null = JSON.parse(focusKey);
+    const frame: FocusFrame | null = JSON.parse(focusKey);
+    const focus = frame?.center ?? null;
+    const focusZoom = () =>
+      frame ? zoomForFrame(frame, container.clientWidth, FOCUS_PAD, FOCUS_ZOOM_RANGE) : 0;
 
     const fitAll = () => {
       if (positions.length === 0) {
@@ -137,16 +147,21 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
       }
     };
 
-    if (focus) {
-      // 보고 있는 장소로: 멀리 보고 있으면 동네가 보이게 확대, 이미 가까우면 부드럽게 이동만
+    const followFocus = (smooth: boolean) => {
+      if (!focus) return;
+      // 보고 있는 장소를 가운데로, 앞·뒤 장소 거리에 맞는 확대 정도로 (같으면 부드럽게 이동만)
       const target = { lat: focus[0], lng: focus[1] };
-      if ((map.getZoom() ?? 0) < FOCUS_ZOOM) {
-        map.setZoom(FOCUS_ZOOM);
+      const zoom = focusZoom();
+      container.dataset.focusZoom = String(zoom); // 자동 검사에서 확인용
+      if (map.getZoom() !== zoom) {
+        map.setZoom(zoom);
         map.setCenter(target);
-      } else {
-        map.panTo(target);
-      }
-    } else fitAll();
+      } else if (smooth) map.panTo(target);
+      else map.setCenter(target);
+    };
+
+    if (focus) followFocus(true);
+    else fitAll();
 
     // 칸 크기가 바뀔 때 (처음 관찰을 시작할 때 한 번 불리는 것은 건너뜀)
     let first = true;
@@ -155,7 +170,7 @@ export default function GoogleMapView({ points, fallback, selectedId, focusId, o
         first = false;
         return;
       }
-      if (focus) map.setCenter({ lat: focus[0], lng: focus[1] });
+      if (focus) followFocus(false);
       else fitAll();
     });
     observer.observe(container);

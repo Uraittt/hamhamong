@@ -163,7 +163,7 @@ export function useScheduleScroll(stickyRef: RefObject<HTMLElement | null>, enab
 
   /** Day 버튼을 눌렀을 때: 그 Day 칸이 고정 영역 바로 아래에 오도록 스크롤 */
   const goToDay = useCallback(
-    (day: number) => {
+    (day: number, smooth = true) => {
       const sticky = stickyRef.current;
       const section = document.querySelector<HTMLElement>(`[data-day-section="${day}"]`);
       if (!sticky || !section) return;
@@ -171,7 +171,7 @@ export function useScheduleScroll(stickyRef: RefObject<HTMLElement | null>, enab
       const stickyTop = parseFloat(getComputedStyle(sticky).top) || 0;
       // 아직 안 붙었으면 붙으면서 지도가 접히는데, 그만큼 아래 내용도 같이 올라오므로 계산은 같아요
       const target = section.getBoundingClientRect().top + window.scrollY - stickyTop - sticky.offsetHeight - 8;
-      window.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+      window.scrollTo({ top: Math.max(0, target), behavior: smooth ? "smooth" : "instant" });
       measureRef.current();
     },
     [stickyRef],

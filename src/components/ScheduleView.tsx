@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
@@ -45,6 +45,23 @@ export default function ScheduleView() {
   );
   // [다른 Day로 옮기기] 창을 띄운 장소
   const [moveId, setMoveId] = useState<string | null>(null);
+
+  // 여행 중이면 처음 열 때 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
+  // 여행마다 한 번만: 다른 탭에 갔다 와도 보던 자리는 그대로
+  const autoScrolledTrip = useRef<string | null>(null);
+  const tripId = trip?.id;
+  const tripStart = trip?.startDate;
+  const tripEnd = trip?.endDate;
+  const goToDay = scroll.goToDay;
+  useEffect(() => {
+    if (!tripId || !tripStart || !tripEnd || autoScrolledTrip.current === tripId) return;
+    autoScrolledTrip.current = tripId;
+    const today = todayTripDay(tripStart, tripEnd);
+    if (today === null || today <= 1) return;
+    // 카드들이 다 그려진 뒤에
+    const timer = setTimeout(() => goToDay(today, false), 150);
+    return () => clearTimeout(timer);
+  }, [tripId, tripStart, tripEnd, goToDay]);
 
   // 지도에서 핀을 누르면: 이름표 표시 + 아래 목록의 그 카드로 스크롤 + 잠깐 강조
   const handlePinSelect = (id: string) => {
