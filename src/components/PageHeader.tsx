@@ -33,7 +33,7 @@ export default function PageHeader({ title, subtitle, backHref, action }: PageHe
             </svg>
           </Link>
         )}
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <h1 className="min-w-0 text-2xl font-bold break-words">{title}</h1>
         {/* 버튼(44px)이 제목 줄(32px)보다 커도 헤더 높이는 그대로 */}
         {action && <div className="-my-1.5 ml-auto">{action}</div>}
       </div>

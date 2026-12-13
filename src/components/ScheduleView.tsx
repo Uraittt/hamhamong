@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import CurrentTripNotice from "@/components/CurrentTripNotice";
 import OtherTripLink from "@/components/OtherTripLink";
 import PageHeader from "@/components/PageHeader";
+import TripWeather from "@/components/TripWeather";
 import MoveDaySheet from "@/components/MoveDaySheet";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
@@ -161,6 +162,14 @@ export default function ScheduleView() {
       <PageHeader
         title={trip.title}
         subtitle={`${trip.city} · ${formatDateRange(trip.startDate, trip.endDate)} · ${formatDuration(trip.startDate, trip.endDate)}`}
+        // 오른쪽 위: 여행 도시의 지금 날씨 (해외면 + 환율), 조회 날짜와 함께
+        action={
+          <TripWeather
+            key={trip.id}
+            trip={trip}
+            firstPoint={points[0] ? { lat: points[0].lat, lng: points[0].lng } : null}
+          />
+        }
       />
       <main className="flex flex-col gap-8 px-5 pb-8">
         <OtherTripLink />
