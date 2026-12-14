@@ -108,8 +108,10 @@ export default function ScheduleView() {
     const saved = savedScroll.current;
     let watching = false;
     // 보이는 동안 스크롤 위치를 계속 적어 둠 (숨겨질 땐 이미 적어 둔 값이 남아요)
+    // 일정 화면이 숨겨진 뒤(다른 탭이 맨 위로 올라간 때)의 스크롤은 적지 않아요
     const remember = () => {
-      if (watching) savedScroll.current = { tripId, y: window.scrollY };
+      if (!watching || !stickyRef.current?.offsetParent) return;
+      savedScroll.current = { tripId, y: window.scrollY };
     };
     window.addEventListener("scroll", remember, { passive: true });
     // 새로 열 땐 카드들이 다 그려진 뒤에, 돌아올 땐 Next.js가 화면을 맨 위로 올린 바로 뒤에
@@ -124,6 +126,12 @@ export default function ScheduleView() {
       } else if (saved?.tripId === tripId) {
         releaseDayLock();
         window.scrollTo({ top: saved.y, behavior: "instant" });
+        // 폰 브라우저가 한 박자 늦게 맨 위로 올리는 경우를 대비해, 다음 그림 때도 맨 위면 한 번 더
+        requestAnimationFrame(() => {
+          if (window.scrollY < 2 && saved.y > 2) {
+            window.scrollTo({ top: saved.y, behavior: "instant" });
+          }
+        });
       }
       watching = true;
       remember();

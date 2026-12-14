@@ -57,7 +57,10 @@ export default function KakaoMapView({ points, fallback, selectedId, focusId, on
   const getFallback = useEffectEvent(() => fallback);
 
   // 1) 지도 만들기 (처음 한 번)
+  // 일정 화면은 다른 탭에 가면 숨겨졌다가 다시 보일 때 effect가 다시 돌아요(cacheComponents).
+  // 그때 지도를 또 만들면 핀 없는 새 지도가 덮어써서, 이미 있으면 그대로 써요 (2026-12-14 HM 님: 지도에 표시가 안 됨)
   useEffect(() => {
+    if (mapRef.current) return;
     let cancelled = false;
     loadKakaoMaps()
       .then(() => {
