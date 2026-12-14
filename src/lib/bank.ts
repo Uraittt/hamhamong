@@ -83,3 +83,27 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     }
   }
 }
+
+/**
+ * 토스 송금 화면을 은행·계좌·금액이 채워진 채로 여는 주소.
+ * 공식 문서는 없고, 토스 앱의 "계좌로 받기" QR 안에 들어 있는 주소 형식을 그대로 써요.
+ * 계좌번호는 숫자만 넣어요.
+ */
+export function tossSendUrl(a: Pick<BankAccount, "bank" | "number">, amountKrw: number): string {
+  const amount = Math.round(amountKrw);
+  const accountNo = a.number.replace(/[^0-9]/g, "");
+  return `supertoss://send?amount=${amount}&bank=${encodeURIComponent(a.bank)}&accountNo=${accountNo}`;
+}
+
+/**
+ * 카카오페이 여는 주소. 카카오페이는 금액을 채워서 여는 공개된 방법이 없어서
+ * 계좌·금액을 먼저 복사하고 앱만 열어요.
+ * kakaotalk:// 는 결제사 문서에 나오는 카카오페이용 주소이고, 뒤의 /kakaopay/home 은 확인 안 된 경로예요.
+ * 폰에서 안 열리면 이 한 줄만 고치면 돼요.
+ */
+export const KAKAOPAY_OPEN_URL = "kakaotalk://kakaopay/home";
+
+/** 다른 앱 열기 (주소를 바꾸면 폰이 그 앱을 열어 줘요) */
+export function openApp(url: string) {
+  window.location.href = url;
+}
