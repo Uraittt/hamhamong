@@ -71,8 +71,6 @@ export default function ScheduleView() {
   // 맨 위 고정 영역(Day 버튼 + 지도)과 스크롤 따라가기
   const stickyRef = useRef<HTMLDivElement>(null);
   const scroll = useScheduleScroll(stickyRef, trip !== null, data);
-  // 맨 위에 있을 때 보여줄 Day: 버튼으로 고른 Day (여행마다 따로) → 없으면 오늘의 Day → Day 1
-  const [pickedDay, setPickedDay] = useState<{ tripId: string; day: number } | null>(null);
   // 붙어 있는 동안 [지도 크게]를 눌렀는지 (몇 번째로 붙었을 때 눌렀는지 기억 → 맨 위로 가면 저절로 초기화)
   const [expandedAt, setExpandedAt] = useState<number | null>(null);
 
@@ -90,33 +88,51 @@ export default function ScheduleView() {
   // 메모 창: 새로 넣을 Day 또는 고칠 메모 (2026-12-14 HM 님)
   const [memoSheet, setMemoSheet] = useState<{ day: number } | { id: string } | null>(null);
 
-  // 여행 중이면 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
-  // - 이 여행을 처음 열 때 한 번
-  // - 여행 탭에서 여행 카드를 눌러 들어올 때마다 (두 번째부터 Day 1이던 것, 2026-12-14 HM 님)
-  // 아래 탭으로 다른 탭에 갔다 오는 건 표시가 없으니 보던 자리 그대로
-  // (일정 화면은 다른 탭에 가도 지워지지 않고 숨겨지기만 해요. 다시 보일 때 이 effect가 다시 돌아요)
-  const autoScrolledTrip = useRef<string | null>(null);
+  // 일정 화면을 열 때 어디를 보여줄지 (2026-12-14 HM 님이 경우별로 정함)
+  // - 여행 탭에서 여행 카드를 눌러 들어오면(또는 이 여행을 처음 열면): 여행 중이면 오늘의 Day, 아니면 Day 1(맨 위)
+  // - 아래 탭(준비물·가계부 등)에 갔다 돌아오면: 떠나기 전 보던 자리 그대로
+  // 일정 화면은 다른 탭에 가도 지워지지 않고 숨겨지기만 해요(next.config의 cacheComponents).
+  // 다시 보일 때 아래 effect가 다시 도는데, 화면은 Next.js가 맨 위로 올려 놓아서 보던 자리를 직접 되돌려요.
+  const openedTrip = useRef<string | null>(null);
+  const savedScroll = useRef<{ tripId: string; y: number } | null>(null); // 보던 자리 (여행마다)
   const tripId = trip?.id;
   const tripStart = trip?.startDate;
   const tripEnd = trip?.endDate;
   const goToDay = scroll.goToDay;
+  const releaseDayLock = scroll.releaseDayLock;
   useEffect(() => {
     if (!tripId || !tripStart || !tripEnd) return;
     const fromTripCard = takeOpenTodayRequest(tripId);
-    if (!fromTripCard && autoScrolledTrip.current === tripId) return;
-    autoScrolledTrip.current = tripId;
-    const today = todayTripDay(tripStart, tripEnd);
-    if (today === null) return;
-    // 카드들이 다 그려진 뒤에
+    const fresh = fromTripCard || openedTrip.current !== tripId;
+    openedTrip.current = tripId;
+    const saved = savedScroll.current;
+    let watching = false;
+    // 보이는 동안 스크롤 위치를 계속 적어 둠 (숨겨질 땐 이미 적어 둔 값이 남아요)
+    const remember = () => {
+      if (watching) savedScroll.current = { tripId, y: window.scrollY };
+    };
+    window.addEventListener("scroll", remember, { passive: true });
+    // 새로 열 땐 카드들이 다 그려진 뒤에, 돌아올 땐 Next.js가 화면을 맨 위로 올린 바로 뒤에
     const timer = setTimeout(() => {
-      if (fromTripCard) {
-        setPickedDay(null); // 전에 Day 버튼으로 골라 둔 Day 대신 오늘
-        if (today === 1) window.scrollTo({ top: 0, behavior: "instant" });
+      if (fresh) {
+        const today = todayTripDay(tripStart, tripEnd);
+        if (today !== null && today > 1) goToDay(today, false);
+        else {
+          releaseDayLock();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+      } else if (saved?.tripId === tripId) {
+        releaseDayLock();
+        window.scrollTo({ top: saved.y, behavior: "instant" });
       }
-      if (today > 1) goToDay(today, false);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [tripId, tripStart, tripEnd, goToDay]);
+      watching = true;
+      remember();
+    }, fresh ? 150 : 0);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", remember);
+    };
+  }, [tripId, tripStart, tripEnd, goToDay, releaseDayLock]);
 
   // 지도에서 핀을 누르면: 이름표 표시 + 아래 목록의 그 카드로 스크롤 + 잠깐 강조
   const handlePinSelect = (id: string) => {
@@ -172,15 +188,14 @@ export default function ScheduleView() {
 
   const provider = mapProviderFor(trip);
   const dayCount = tripDayCount(trip.startDate, trip.endDate);
-  const topDay =
-    pickedDay?.tripId === trip.id ? pickedDay.day : (todayTripDay(trip.startDate, trip.endDate) ?? 1);
-  // 여행 기간을 줄여서 고른 Day가 없어졌으면 마지막 Day로
-  const activeDay = Math.min(scroll.stuck && scroll.day !== null ? scroll.day : topDay, dayCount);
+  // 지도·Day 버튼은 언제나 보이는 카드의 Day (2026-12-14 HM 님)
+  // 맨 위에 있으면 Day 1 카드가 보이니까 Day 1, 내려가면 지도 바로 아래 카드의 Day
+  // (여행 기간을 줄여서 그 Day가 없어졌으면 마지막 Day로)
+  const activeDay = Math.min(scroll.stuck && scroll.day !== null ? scroll.day : 1, dayCount);
   const mapExpanded = scroll.stuck && expandedAt === scroll.stuckCount;
   const mapCollapsed = scroll.stuck && !mapExpanded;
 
   const handleDayPick = (day: number) => {
-    setPickedDay({ tripId: trip.id, day });
     scroll.goToDay(day);
   };
   const days = Array.from({ length: dayCount }, (_, i) => i + 1);

@@ -177,5 +177,11 @@ export function useScheduleScroll(stickyRef: RefObject<HTMLElement | null>, enab
     [stickyRef],
   );
 
-  return { ...state, goToDay };
+  /** Day 버튼 이동이 아닌 다른 이유로 스크롤을 옮길 때(맨 위로·보던 자리로): 버튼으로 고른 Day 고정을 풀어요 */
+  const releaseDayLock = useCallback(() => {
+    lockRef.current = null;
+    measureRef.current();
+  }, []);
+
+  return { ...state, goToDay, releaseDayLock };
 }
