@@ -87,6 +87,23 @@ export default function ScheduleView() {
   const [flightOpen, setFlightOpen] = useState(false);
   // 메모 창: 새로 넣을 Day 또는 고칠 메모 (2026-12-14 HM 님)
   const [memoSheet, setMemoSheet] = useState<{ day: number } | { id: string } | null>(null);
+  // 메모 창을 열 때 보던 자리. 아이폰은 창 안 입력 칸에 키패드가 올라오면 뒤 화면을 아래로 밀어 버려서,
+  // 창을 닫은 뒤 일정이 맨 아래로 가 있던 것(2026-12-14 HM 님) → 닫을 때 이 자리로 되돌려요
+  const memoScrollY = useRef(0);
+  const openMemoSheet = (target: { day: number } | { id: string }) => {
+    memoScrollY.current = window.scrollY;
+    setMemoSheet(target);
+  };
+  // settle: 키패드가 내려가는 동안(약 0.3초) 화면이 또 밀릴 수 있어서 몇 번 더 되돌려요
+  const closeMemoSheet = (settle = true) => {
+    setMemoSheet(null);
+    const y = memoScrollY.current;
+    const restore = () => {
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: "instant" });
+    };
+    requestAnimationFrame(restore);
+    if (settle) [150, 350, 600].forEach((ms) => setTimeout(restore, ms));
+  };
 
   // 일정 화면을 열 때 어디를 보여줄지 (2026-12-14 HM 님이 경우별로 정함)
   // - 여행 탭에서 여행 카드를 눌러 들어오면(또는 이 여행을 처음 열면): 여행 중이면 오늘의 Day, 아니면 Day 1(맨 위)
@@ -375,7 +392,7 @@ export default function ScheduleView() {
                           memo={place}
                           highlighted={place.id === selectedId}
                           drag={dragInfo}
-                          onEdit={() => setMemoSheet({ id: place.id })}
+                          onEdit={() => openMemoSheet({ id: place.id })}
                           onMoveDay={dayCount > 1 ? () => setMoveId(place.id) : undefined}
                         />
                       );
@@ -418,7 +435,7 @@ export default function ScheduleView() {
                 {data.memosReady && (
                   <button
                     type="button"
-                    onClick={() => setMemoSheet({ day })}
+                    onClick={() => openMemoSheet({ day })}
                     className="flex h-12 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-amber-200 text-base font-semibold text-amber-700 active:bg-amber-50"
                   >
                     + 메모
@@ -444,7 +461,7 @@ export default function ScheduleView() {
                   <MemoCard
                     key={place.id}
                     memo={place}
-                    onEdit={() => setMemoSheet({ id: place.id })}
+                    onEdit={() => openMemoSheet({ id: place.id })}
                     onMoveDay={() => setMoveId(place.id)}
                   />
                 ) : (
@@ -481,10 +498,11 @@ export default function ScheduleView() {
         <MemoSheet
           title={`Day ${memoSheet.day} 메모 추가`}
           submitLabel="일정에 넣기"
-          onClose={() => setMemoSheet(null)}
+          onClose={() => closeMemoSheet()}
           onSubmit={(text) => {
             const memo = addMemo(trip.id, memoSheet.day, text);
-            setMemoSheet(null);
+            // 새 메모로는 아래에서 따로 스크롤하니, 보던 자리는 한 번만 되돌려요
+            closeMemoSheet(false);
             // 넣은 메모로 가서 잠깐 강조 (끌어서 원하는 장소 사이로 옮기면 돼요)
             if (memo) setTimeout(() => handlePinSelect(memo.id), 50);
           }}
@@ -497,10 +515,10 @@ export default function ScheduleView() {
           title="메모 고치기"
           initial={editingMemo.name}
           submitLabel="저장"
-          onClose={() => setMemoSheet(null)}
+          onClose={() => closeMemoSheet()}
           onSubmit={(text) => {
             updateMemo(editingMemo.id, text);
-            setMemoSheet(null);
+            closeMemoSheet();
           }}
         />
       )}

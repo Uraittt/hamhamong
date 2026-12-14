@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSheetScrollLock } from "@/lib/useSheetScrollLock";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 
@@ -22,6 +22,11 @@ export default function MemoSheet({ title, initial = "", submitLabel, onSubmit, 
   // 키패드가 올라오면 시트를 키패드 바로 위로
   const keyboard = useKeyboardInset();
   const [text, setText] = useState(initial);
+  // 처음 열 때 바로 쓸 수 있게 입력 칸에 커서. 뒤 화면은 밀지 않게(preventScroll)
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    textRef.current?.focus({ preventScroll: true });
+  }, []);
   const trimmed = text.trim();
   const canSubmit = trimmed !== "" && trimmed !== initial.trim();
 
@@ -67,8 +72,7 @@ export default function MemoSheet({ title, initial = "", submitLabel, onSubmit, 
           </label>
           <textarea
             id="memo-text"
-            // 처음 열 때 바로 쓸 수 있게
-            autoFocus
+            ref={textRef}
             rows={4}
             maxLength={MEMO_MAX}
             value={text}
