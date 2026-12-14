@@ -24,6 +24,17 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
     ? data.trips.find((t) => t.id === place.tripId)
     : getCurrentTrip(data);
 
+  // 메모 카드는 일정 화면의 메모 창에서 고쳐요 (이 화면은 장소용)
+  if (place?.kind === "memo") {
+    return (
+      <EmptyState icon="📝" title="메모는 일정에서 고쳐요" description="일정 탭에서 메모 카드를 눌러 주세요.">
+        <Link href="/schedule" className={homeButtonClass}>
+          일정으로
+        </Link>
+      </EmptyState>
+    );
+  }
+
   if (!trip || (placeId && !place)) {
     return (
       <EmptyState

@@ -472,6 +472,8 @@ export async function loadAppDataOrCache(uid: string): Promise<void> {
       // '모두' 담당이 생기기 전에 보관한 내용이면 빈 목록으로
       checks: d.checks ?? [],
       checksReady: d.checksReady ?? false,
+      // 메모 카드가 생기기 전에 보관한 내용이면 메모 버튼 숨김
+      memosReady: d.memosReady ?? false,
       currentTripId,
     });
     emit();
@@ -566,7 +568,11 @@ export async function loadAppData(uid: string): Promise<void> {
     expenses = (check(e).data as ExpenseRow[]).map((r) => expenseFromRow(r, memberIdsOf(r.trip_id)));
   }
 
-  const [bank, checks] = await Promise.all([loadBankAccounts(sb, tripIds), loadChecks(sb, tripIds)]);
+  const [bank, checks, memosReady] = await Promise.all([
+    loadBankAccounts(sb, tripIds),
+    loadChecks(sb, tripIds),
+    checkMemosReady(sb),
+  ]);
 
   let currentTripId: string | null = null;
   try {
@@ -596,6 +602,7 @@ export async function loadAppData(uid: string): Promise<void> {
       checklistTemplate: templateFromDb(profileRes.data?.checklist_template),
       ...bank,
       ...checks,
+      memosReady,
     }),
   );
   syncRealtime();
@@ -639,6 +646,19 @@ async function loadChecks(sb: Supabase, tripIds: string[]): Promise<Pick<AppData
     return { checks: [], checksReady: false };
   }
   return { checks: (res.data as ChecklistCheckRow[]).map(checkFromRow), checksReady: true };
+}
+
+/**
+ * 일정 메모 카드를 쓸 수 있는지: places 표에 kind 칸이 있는지 물어봐요 (줄은 안 받아요)
+ * 11_메모카드.sql을 아직 실행하지 않았으면 false → [+ 메모] 버튼만 숨기고 나머지는 그대로
+ */
+async function checkMemosReady(sb: Supabase): Promise<boolean> {
+  const res = await sb.from("places").select("kind").limit(0);
+  if (res.error) {
+    console.warn("메모 카드를 쓸 수 없어요 (11_메모카드.sql 실행 전일 수 있어요):", res.error);
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -1015,6 +1035,30 @@ export function addPlace(tripId: string, input: PlaceInput): Place | null {
   setState({ ...data, places: [...data.places, place] });
   record({ kind: "insert", table: "places", rows: [placeToRow(place)] });
   return place;
+}
+
+/** 메모 카드 추가 (그날 맨 뒤에 붙음, 2026-12-14 HM 님). 끌어서 원하는 장소 사이로 옮겨요 */
+export function addMemo(tripId: string, day: number, text: string): Place | null {
+  const data = current();
+  const memo: Place = {
+    id: newId(),
+    tripId,
+    kind: "memo",
+    day,
+    order: nextOrder(data, tripId, day),
+    name: text,
+    category: "기타", // DB 칸이 비면 안 돼서 넣어 두는 값 (화면에는 안 보여요)
+  };
+  setState({ ...data, places: [...data.places, memo] });
+  record({ kind: "insert", table: "places", rows: [placeToRow(memo)] });
+  return memo;
+}
+
+/** 메모 카드 글 고치기 */
+export function updateMemo(id: string, text: string) {
+  const data = current();
+  setState({ ...data, places: data.places.map((p) => (p.id === id ? { ...p, name: text } : p)) });
+  record({ kind: "update", table: "places", id, values: { name: text } });
 }
 
 /**

@@ -90,12 +90,14 @@ export type PlaceRow = {
   lng: number | null;
   hours: WeeklyHours | null;
   hours_source: "google" | "manual" | null;
+  kind?: "place" | "memo" | null; // 11_메모카드.sql 이전 DB에는 이 칸이 없어요
 };
 
 export function placeFromRow(r: PlaceRow): Place {
   return {
     id: r.id,
     tripId: r.trip_id,
+    ...(r.kind === "memo" ? { kind: "memo" as const } : {}),
     day: r.day,
     order: r.sort_order,
     name: r.name,
@@ -111,7 +113,7 @@ export function placeFromRow(r: PlaceRow): Place {
 }
 
 export function placeToRow(p: Place): PlaceRow {
-  return {
+  const row: PlaceRow = {
     id: p.id,
     trip_id: p.tripId,
     day: p.day,
@@ -126,6 +128,9 @@ export function placeToRow(p: Place): PlaceRow {
     hours: nul(p.hours),
     hours_source: nul(p.hoursSource),
   };
+  // kind 칸은 메모일 때만 보내요: 11_메모카드.sql 실행 전 DB에서도 보통 장소 저장은 그대로 되게
+  if (p.kind === "memo") row.kind = "memo";
+  return row;
 }
 
 // ---------- 준비물 ----------

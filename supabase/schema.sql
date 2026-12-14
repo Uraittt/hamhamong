@@ -74,6 +74,7 @@ create table public.places (
   lng          double precision,
   hours        jsonb,                                    -- [일..토] 요일별 [{open, close}]
   hours_source text check (hours_source in ('google', 'manual')),
+  kind         text not null default 'place' constraint places_kind_check check (kind in ('place', 'memo')),  -- 'memo' = 메모 카드 (11_메모카드.sql)
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );

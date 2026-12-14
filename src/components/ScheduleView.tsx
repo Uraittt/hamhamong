@@ -11,21 +11,54 @@ import LodgingSheet from "@/components/LodgingSheet";
 import FlightSheet from "@/components/FlightSheet";
 import { flightPlaces } from "@/lib/flights";
 import PlaceCard from "@/components/PlaceCard";
+import MemoCard from "@/components/MemoCard";
+import MemoSheet from "@/components/MemoSheet";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { addLodging, addPlaceBlocks, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import {
+  addLodging,
+  addMemo,
+  addPlaceBlocks,
+  getCurrentTrip,
+  getDayPlaces,
+  movePlaceToDay,
+  setDayOrder,
+  updateMemo,
+  useAppData,
+} from "@/lib/storage";
 import { useDragReorder } from "@/lib/useDragReorder";
 import { dayColor, hasKey, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
 import { dayWeekday, formatDateRange, formatDayDate, formatDuration, todayTripDay, tripDayCount } from "@/lib/date";
 import { useScheduleScroll } from "@/lib/useScheduleScroll";
+import type { Place } from "@/types/trip";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
 const UNDO_MS = 5000; // 거리순 정렬 후 [되돌리기]를 보여주는 시간
 const MIN_FOR_SORT = 3; // 위치 있는 장소가 이만큼 있어야 [거리순] 버튼 표시 (2곳이면 바뀔 게 없음)
 
 type SortNotice = { day: number; previous: string[] | null }; // previous가 null이면 "이미 거리순"
+
+const isMemo = (p: Place) => p.kind === "memo";
+
+/**
+ * 거리순 정렬에서 메모 다루기: 메모는 바로 앞 장소에 붙어서 같이 움직여요
+ * (그날 맨 앞 메모들은 맨 앞에 그대로). 장소 순서만 정해 주면 메모를 끼워서 전체 순서를 돌려줘요
+ */
+function withMemos(dayList: Place[], placeOrder: string[]): string[] {
+  const head: string[] = [];
+  const after = new Map<string, string[]>(); // 장소 id → 그 뒤에 붙은 메모들
+  let owner: string | null = null;
+  for (const p of dayList) {
+    if (!isMemo(p)) {
+      owner = p.id;
+      after.set(p.id, []);
+    } else if (owner === null) head.push(p.id);
+    else after.get(owner)!.push(p.id);
+  }
+  return [...head, ...placeOrder.flatMap((id) => [id, ...(after.get(id) ?? [])])];
+}
 
 // 일정 탭 전체: 지도 + Day별 장소 목록 + 날짜 미정
 export default function ScheduleView() {
@@ -53,6 +86,8 @@ export default function ScheduleView() {
   const [lodgingOpen, setLodgingOpen] = useState(false);
   // [✈️ 항공권] 창
   const [flightOpen, setFlightOpen] = useState(false);
+  // 메모 창: 새로 넣을 Day 또는 고칠 메모 (2026-12-14 HM 님)
+  const [memoSheet, setMemoSheet] = useState<{ day: number } | { id: string } | null>(null);
 
   // 여행 중이면 처음 열 때 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
   // 여행마다 한 번만: 다른 탭에 갔다 와도 보던 자리는 그대로
@@ -91,9 +126,9 @@ export default function ScheduleView() {
 
   const handleSortByDistance = (tripId: string, day: number) => {
     if (!data) return;
-    const places = getDayPlaces(data, tripId, day);
-    const before = places.map((p) => p.id);
-    const after = nearestNeighborOrder(places);
+    const dayList = getDayPlaces(data, tripId, day);
+    const before = dayList.map((p) => p.id);
+    const after = withMemos(dayList, nearestNeighborOrder(dayList.filter((p) => !isMemo(p))));
     if (after.join() === before.join()) {
       showNotice({ day, previous: null });
       return;
@@ -151,18 +186,22 @@ export default function ScheduleView() {
     .filter((p) => p.tripId === trip.id && p.day > dayCount)
     .sort((a, b) => a.day - b.day || a.order - b.order);
 
-  // 지도에 찍을 장소: 날짜가 있는 장소 중 위치(좌표)가 있는 것만
+  // 지도에 찍을 장소: 날짜가 있는 장소 중 위치(좌표)가 있는 것만 (메모는 빼고, 번호도 장소끼리만)
   const points: MapPoint[] = [];
   let missingCount = 0;
   for (const day of days) {
-    getDayPlaces(data, trip.id, day).forEach((p, i) => {
-      if (p.lat === undefined || p.lng === undefined) {
-        missingCount++;
-        return;
-      }
-      points.push({ id: p.id, name: p.name, day, number: i + 1, lat: p.lat, lng: p.lng, color: dayColor(day) });
-    });
+    getDayPlaces(data, trip.id, day)
+      .filter((p) => !isMemo(p))
+      .forEach((p, i) => {
+        if (p.lat === undefined || p.lng === undefined) {
+          missingCount++;
+          return;
+        }
+        points.push({ id: p.id, name: p.name, day, number: i + 1, lat: p.lat, lng: p.lng, color: dayColor(day) });
+      });
   }
+  // 고칠 메모 (창이 떠 있는 동안 다른 폰에서 지워지면 창을 닫아요)
+  const editingMemo = memoSheet && "id" in memoSheet ? data.places.find((p) => p.id === memoSheet.id) : undefined;
 
   return (
     <>
@@ -274,53 +313,83 @@ export default function ScheduleView() {
                 <p className="mb-3 text-sm text-ink-muted">아직 일정이 없어요.</p>
               ) : (
                 <ol className="mb-3 flex flex-col gap-2">
-                  {places.map((place, i) => (
-                    <Fragment key={place.id}>
-                      {/* 앞 장소에서 이 장소까지 거리 (둘 다 위치가 있을 때만) */}
-                      {i > 0 &&
-                        (drag.view?.day === day ? (
-                          // 끄는 동안은 거리가 맞지 않으니 자리만 남기고 숨겨요
-                          <li aria-hidden className="invisible -my-1.5 min-h-11 list-none" />
-                        ) : (
-                          <PlaceGap from={places[i - 1]} to={place} provider={provider} color={dayColor(day)} />
-                        ))}
-                      <PlaceCard
-                        place={place}
-                        number={i + 1}
-                        color={dayColor(day)}
-                        highlighted={place.id === selectedId}
-                        weekday={dayWeekday(trip.startDate, day)}
-                        onMoveDay={dayCount > 1 ? () => setMoveId(place.id) : undefined}
-                        drag={
-                          places.length > 1
-                            ? {
-                                onPointerDown: (e) => {
-                                  drag.handlers.start(e, day, place.id);
-                                },
-                                onPointerMove: drag.handlers.move,
-                                onPointerEnd: drag.handlers.end,
-                                active: drag.view?.day === day,
-                                dragging: drag.view?.id === place.id,
-                                offset:
-                                  drag.view?.day !== day
-                                    ? 0
-                                    : drag.view.id === place.id
-                                      ? drag.view.dy
-                                      : drag.view.shiftOf(place.id),
-                              }
-                            : undefined
-                        }
-                      />
-                    </Fragment>
-                  ))}
+                  {places.map((place, i) => {
+                    // 끌기 정보 (장소·메모 똑같이)
+                    const dragInfo =
+                      places.length > 1
+                        ? {
+                            onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+                              drag.handlers.start(e, day, place.id);
+                            },
+                            onPointerMove: drag.handlers.move,
+                            onPointerEnd: drag.handlers.end,
+                            active: drag.view?.day === day,
+                            dragging: drag.view?.id === place.id,
+                            offset:
+                              drag.view?.day !== day
+                                ? 0
+                                : drag.view.id === place.id
+                                  ? drag.view.dy
+                                  : drag.view.shiftOf(place.id),
+                          }
+                        : undefined;
+                    if (isMemo(place)) {
+                      return (
+                        <MemoCard
+                          key={place.id}
+                          memo={place}
+                          highlighted={place.id === selectedId}
+                          drag={dragInfo}
+                          onEdit={() => setMemoSheet({ id: place.id })}
+                          onMoveDay={dayCount > 1 ? () => setMoveId(place.id) : undefined}
+                        />
+                      );
+                    }
+                    // 메모를 건너뛰고 바로 앞 장소 + 이 장소의 번호 (번호는 장소끼리만 1, 2, 3…)
+                    const before = places.slice(0, i).filter((p) => !isMemo(p));
+                    const prev = before[before.length - 1];
+                    return (
+                      <Fragment key={place.id}>
+                        {/* 앞 장소에서 이 장소까지 거리 (둘 다 위치가 있을 때만, 사이에 메모가 있어도 이어서) */}
+                        {prev &&
+                          (drag.view?.day === day ? (
+                            // 끄는 동안은 거리가 맞지 않으니 자리만 남기고 숨겨요
+                            <li aria-hidden className="invisible -my-1.5 min-h-11 list-none" />
+                          ) : (
+                            <PlaceGap from={prev} to={place} provider={provider} color={dayColor(day)} />
+                          ))}
+                        <PlaceCard
+                          place={place}
+                          number={before.length + 1}
+                          color={dayColor(day)}
+                          highlighted={place.id === selectedId}
+                          weekday={dayWeekday(trip.startDate, day)}
+                          onMoveDay={dayCount > 1 ? () => setMoveId(place.id) : undefined}
+                          drag={dragInfo}
+                        />
+                      </Fragment>
+                    );
+                  })}
                 </ol>
               )}
-              <Link
-                href={`/schedule/places/new?day=${day}`}
-                className="flex h-12 w-full items-center justify-center rounded-2xl border-2 border-dashed border-line text-base font-semibold text-sky-deep active:bg-sky-soft"
-              >
-                + 장소 추가
-              </Link>
+              {/* [+ 장소 추가] [+ 메모] (메모는 11_메모카드.sql 실행 뒤에만) */}
+              <div className="flex gap-2">
+                <Link
+                  href={`/schedule/places/new?day=${day}`}
+                  className="flex h-12 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-line text-base font-semibold text-sky-deep active:bg-sky-soft"
+                >
+                  + 장소 추가
+                </Link>
+                {data.memosReady && (
+                  <button
+                    type="button"
+                    onClick={() => setMemoSheet({ day })}
+                    className="flex h-12 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-amber-200 text-base font-semibold text-amber-700 active:bg-amber-50"
+                  >
+                    + 메모
+                  </button>
+                )}
+              </div>
             </section>
           );
         })}
@@ -335,9 +404,18 @@ export default function ScheduleView() {
               있어요.
             </p>
             <ul className="flex flex-col gap-2">
-              {unscheduled.map((place) => (
-                <PlaceCard key={place.id} place={place} onMoveDay={() => setMoveId(place.id)} />
-              ))}
+              {unscheduled.map((place) =>
+                isMemo(place) ? (
+                  <MemoCard
+                    key={place.id}
+                    memo={place}
+                    onEdit={() => setMemoSheet({ id: place.id })}
+                    onMoveDay={() => setMoveId(place.id)}
+                  />
+                ) : (
+                  <PlaceCard key={place.id} place={place} onMoveDay={() => setMoveId(place.id)} />
+                ),
+              )}
             </ul>
           </section>
         )}
@@ -358,9 +436,37 @@ export default function ScheduleView() {
           trip={trip}
           place={movingPlace}
           dayCount={dayCount}
-          countOf={(day) => getDayPlaces(data, trip.id, day).length}
+          countOf={(day) => getDayPlaces(data, trip.id, day).filter((p) => !isMemo(p)).length}
           onClose={() => setMoveId(null)}
           onPick={handleMovePick}
+        />
+      )}
+
+      {memoSheet && "day" in memoSheet && (
+        <MemoSheet
+          title={`Day ${memoSheet.day} 메모 추가`}
+          submitLabel="일정에 넣기"
+          onClose={() => setMemoSheet(null)}
+          onSubmit={(text) => {
+            const memo = addMemo(trip.id, memoSheet.day, text);
+            setMemoSheet(null);
+            // 넣은 메모로 가서 잠깐 강조 (끌어서 원하는 장소 사이로 옮기면 돼요)
+            if (memo) setTimeout(() => handlePinSelect(memo.id), 50);
+          }}
+        />
+      )}
+
+      {editingMemo && (
+        <MemoSheet
+          key={editingMemo.id}
+          title="메모 고치기"
+          initial={editingMemo.name}
+          submitLabel="저장"
+          onClose={() => setMemoSheet(null)}
+          onSubmit={(text) => {
+            updateMemo(editingMemo.id, text);
+            setMemoSheet(null);
+          }}
         />
       )}
 

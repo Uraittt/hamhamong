@@ -40,10 +40,11 @@ export type WeeklyHours = TimeRange[][];
 export const PLACE_CATEGORIES = ["관광", "맛집", "카페", "숙소", "쇼핑", "기타"] as const;
 export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
 
-/** 일정표의 장소 한 줄 */
+/** 일정표의 장소 한 줄 (메모 카드도 같은 모양으로 저장) */
 export type Place = {
   id: string;
   tripId: string;
+  kind?: "memo"; // "memo"면 메모 카드: name에 메모 글, 위치·시간 없음 (DB: 11_메모카드.sql). 없으면 보통 장소
   day: number; // 며칠째인지 (1부터). 여행 기간보다 크면 "날짜 미정"으로 표시
   order: number; // 같은 날 안에서의 순서
   name: string;
@@ -147,4 +148,5 @@ export type AppData = {
   bankReady: boolean; // 정산 계좌 표가 DB에 있는지 (06_정산계좌.sql 실행 전이면 false)
   checks: ChecklistCheck[]; // '모두' 준비물의 사람별 체크 (내 여행들)
   checksReady: boolean; // '모두' 담당을 쓸 수 있는지 (08_준비물모두.sql 실행 전이면 false)
+  memosReady: boolean; // 일정 메모 카드를 쓸 수 있는지 (11_메모카드.sql 실행 전이면 false)
 };
