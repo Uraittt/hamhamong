@@ -13,7 +13,7 @@ import { flightPlaces } from "@/lib/flights";
 import PlaceCard from "@/components/PlaceCard";
 import PlaceGap from "@/components/PlaceGap";
 import TripMap, { MAP_SHRINK } from "@/components/map/TripMap";
-import { addLodging, addPlaceBlocks, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, useAppData } from "@/lib/storage";
+import { addLodging, addPlaceBlocks, getCurrentTrip, getDayPlaces, movePlaceToDay, setDayOrder, takeOpenTodayRequest, useAppData } from "@/lib/storage";
 import { useDragReorder } from "@/lib/useDragReorder";
 import { dayColor, hasKey, mapProviderFor } from "@/lib/maps/config";
 import type { MapPoint } from "@/lib/maps/pin";
@@ -54,20 +54,31 @@ export default function ScheduleView() {
   // [✈️ 항공권] 창
   const [flightOpen, setFlightOpen] = useState(false);
 
-  // 여행 중이면 처음 열 때 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
-  // 여행마다 한 번만: 다른 탭에 갔다 와도 보던 자리는 그대로
+  // 여행 중이면 목록도 오늘의 Day로 (지도만 오늘이고 카드는 Day 1이던 것, 2026-12-12 HM 님)
+  // - 이 여행을 처음 열 때 한 번
+  // - 여행 탭에서 여행 카드를 눌러 들어올 때마다 (두 번째부터 Day 1이던 것, 2026-12-14 HM 님)
+  // 아래 탭으로 다른 탭에 갔다 오는 건 표시가 없으니 보던 자리 그대로
+  // (일정 화면은 다른 탭에 가도 지워지지 않고 숨겨지기만 해요. 다시 보일 때 이 effect가 다시 돌아요)
   const autoScrolledTrip = useRef<string | null>(null);
   const tripId = trip?.id;
   const tripStart = trip?.startDate;
   const tripEnd = trip?.endDate;
   const goToDay = scroll.goToDay;
   useEffect(() => {
-    if (!tripId || !tripStart || !tripEnd || autoScrolledTrip.current === tripId) return;
+    if (!tripId || !tripStart || !tripEnd) return;
+    const fromTripCard = takeOpenTodayRequest(tripId);
+    if (!fromTripCard && autoScrolledTrip.current === tripId) return;
     autoScrolledTrip.current = tripId;
     const today = todayTripDay(tripStart, tripEnd);
-    if (today === null || today <= 1) return;
+    if (today === null) return;
     // 카드들이 다 그려진 뒤에
-    const timer = setTimeout(() => goToDay(today, false), 150);
+    const timer = setTimeout(() => {
+      if (fromTripCard) {
+        setPickedDay(null); // 전에 Day 버튼으로 골라 둔 Day 대신 오늘
+        if (today === 1) window.scrollTo({ top: 0, behavior: "instant" });
+      }
+      if (today > 1) goToDay(today, false);
+    }, 150);
     return () => clearTimeout(timer);
   }, [tripId, tripStart, tripEnd, goToDay]);
 

@@ -893,6 +893,22 @@ export function setCurrentTrip(id: string) {
   rememberCurrentTrip(id);
 }
 
+// 여행 탭에서 여행 카드를 눌렀다는 표시 (일정 탭이 한 번 읽고 지움)
+// 일정 화면은 다른 탭에 가도 숨겨진 채 남아 있어서, "새로 열었다"는 걸 따로 알려 줘야 해요
+let openTodayTripId: string | null = null;
+
+/** 여행 카드를 눌렀을 때: 일정 탭이 이 여행을 오늘의 Day부터 보여 주도록 표시 */
+export function requestOpenToday(tripId: string) {
+  openTodayTripId = tripId;
+}
+
+/** 일정 탭에서: 이 여행에 표시가 있으면 true를 돌려주고 표시를 지움 */
+export function takeOpenTodayRequest(tripId: string): boolean {
+  if (openTodayTripId !== tripId) return false;
+  openTodayTripId = null;
+  return true;
+}
+
 // ---------- 함께하기 ----------
 
 /** 여행에서 나가기 (만든 사람이 아닌 멤버만). 이 폰에서 그 여행이 사라져요 */

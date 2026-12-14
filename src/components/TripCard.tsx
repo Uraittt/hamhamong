@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Trip } from "@/types/trip";
 import CardMenu from "@/components/CardMenu";
-import { canEdit, deleteTrip, leaveTrip, setCurrentTrip, useAppData } from "@/lib/storage";
+import { canEdit, deleteTrip, leaveTrip, requestOpenToday, setCurrentTrip, useAppData } from "@/lib/storage";
 import { getTripMembers, isTripOwner, memberNames } from "@/lib/people";
 import { useLongPress } from "@/lib/useLongPress";
 import { formatDateRange, formatDuration, getTripStatus } from "@/lib/date";
@@ -25,11 +25,12 @@ export default function TripCard({ trip }: { trip: Trip }) {
   // 예전 여행(만든 사람 기록 없음)은 지우기를 그대로 보여주고, 서버가 막으면 안내해요
   const owner = data ? isTripOwner(data, trip.id) || !trip.createdBy : true;
 
-  // 탭: 이 여행을 "지금 보는 여행"으로 정하고 일정 탭으로 / 길게 누르기: 메뉴
+  // 탭: 이 여행을 "지금 보는 여행"으로 정하고 일정 탭으로 (여행 중이면 오늘의 Day) / 길게 누르기: 메뉴
   const press = useLongPress(
     () => setMenuOpen(true),
     () => {
       setCurrentTrip(trip.id);
+      requestOpenToday(trip.id); // 여행 중이면 일정 탭이 오늘의 Day로 열려요
       router.push("/schedule");
     },
   );
