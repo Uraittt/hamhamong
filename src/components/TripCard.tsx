@@ -15,8 +15,8 @@ const badgeStyle = {
   past: "bg-line text-ink-muted",
 };
 
-// 홈 화면의 여행 카드 한 장
-export default function TripCard({ trip }: { trip: Trip }) {
+// 홈 화면의 여행 카드 한 장 (compact: 다녀온 여행용 낮은 카드 — 도시·날짜 한 줄, 배지 없음)
+export default function TripCard({ trip, compact = false }: { trip: Trip; compact?: boolean }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const status = getTripStatus(trip.startDate, trip.endDate);
@@ -53,31 +53,46 @@ export default function TripCard({ trip }: { trip: Trip }) {
 
   return (
     <li className="relative">
-      <button
-        type="button"
-        {...press}
-        className="block w-full select-none rounded-3xl bg-white p-5 pr-14 text-left shadow-[0_2px_12px_rgba(24,119,192,0.06)] transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold text-sky-deep">{trip.city}</span>
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs font-bold ${badgeStyle[status.kind]}`}
-          >
-            {status.label}
-          </span>
-        </div>
-        <h2 className="mt-1 text-lg font-bold">{trip.title}</h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
-          {formatDuration(trip.startDate, trip.endDate)}
-        </p>
-        {shared && data && (
-          <p className="mt-2 truncate text-sm text-ink-muted">
-            <span aria-hidden>👥 </span>
-            {memberNames(data, trip.id)}
+      {compact ? (
+        <button
+          type="button"
+          {...press}
+          className="block min-h-[64px] w-full select-none rounded-2xl bg-white/70 px-5 py-3 pr-14 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
+        >
+          <h3 className="truncate text-base font-semibold text-ink/80">{trip.title}</h3>
+          <p className="mt-0.5 truncate text-sm text-ink-muted">
+            {trip.city} · {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
+            {formatDuration(trip.startDate, trip.endDate)}
+            {shared && data && <> · 👥 {getTripMembers(data, trip.id).length}명</>}
           </p>
-        )}
-      </button>
+        </button>
+      ) : (
+        <button
+          type="button"
+          {...press}
+          className="block w-full select-none rounded-3xl bg-white p-5 pr-14 text-left shadow-[0_2px_12px_rgba(24,119,192,0.06)] transition-transform [-webkit-touch-callout:none] active:scale-[0.98]"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-sky-deep">{trip.city}</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-bold ${badgeStyle[status.kind]}`}
+            >
+              {status.label}
+            </span>
+          </div>
+          <h2 className="mt-1 text-lg font-bold">{trip.title}</h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
+            {formatDuration(trip.startDate, trip.endDate)}
+          </p>
+          {shared && data && (
+            <p className="mt-2 truncate text-sm text-ink-muted">
+              <span aria-hidden>👥 </span>
+              {memberNames(data, trip.id)}
+            </p>
+          )}
+        </button>
+      )}
 
       <CardMenu
         open={menuOpen}

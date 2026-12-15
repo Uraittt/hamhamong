@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import EmptyState from "@/components/EmptyState";
 import TripCard from "@/components/TripCard";
 import { useAppData } from "@/lib/storage";
@@ -11,8 +11,8 @@ import type { Trip } from "@/types/trip";
 const newTripButtonClass =
   "flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white active:opacity-80";
 
-// 다가오는(또는 진행 중인) 여행은 가까운 순으로 위에, 다녀온 여행은 최근 순으로 아래에
-function sortTrips(trips: Trip[]): Trip[] {
+// 다가오는(또는 진행 중인) 여행은 가까운 순, 다녀온 여행(끝난 날이 오늘 전)은 최근 순으로 나눠요
+function splitTrips(trips: Trip[]): { active: Trip[]; past: Trip[] } {
   const today = todayYmd();
   const active = trips
     .filter((t) => t.endDate >= today)
@@ -20,7 +20,17 @@ function sortTrips(trips: Trip[]): Trip[] {
   const past = trips
     .filter((t) => t.endDate < today)
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
-  return [...active, ...past];
+  return { active, past };
+}
+
+// 목록 칸 제목 (예: "다녀온 여행 3")
+function SectionTitle({ title, count }: { title: string; count: number }) {
+  return (
+    <h2 className="flex items-baseline gap-1.5 px-1 text-[15px] font-bold text-ink">
+      {title}
+      <span className="text-sm font-semibold text-ink-muted">{count}</span>
+    </h2>
+  );
 }
 
 // 띄어쓰기·대소문자 무시하고 비교 ("오사카 여행" ↔ "오사카여행")
@@ -30,6 +40,28 @@ const squash = (s: string) => s.replace(/\s/g, "").toLowerCase();
 export default function TripList() {
   const data = useAppData();
   const [query, setQuery] = useState("");
+  const jumpBarRef = useRef<HTMLDivElement>(null);
+  const pastRef = useRef<HTMLElement>(null);
+  // 지금 화면에 보이는 칸 (이동 버튼 중 어느 쪽을 진하게 칠할지)
+  const [inPast, setInPast] = useState(false);
+
+  // 스크롤할 때 '다녀온 여행' 제목이 이동 버튼 줄 아래까지 올라왔는지 봐요
+  useEffect(() => {
+    const update = () => {
+      const bar = jumpBarRef.current;
+      const past = pastRef.current;
+      if (!bar || !past) return setInPast(false);
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      setInPast(atBottom || past.getBoundingClientRect().top <= bar.getBoundingClientRect().bottom + 8);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  });
 
   // 브라우저 저장소를 읽기 전 아주 잠깐은 아무것도 안 보여줌 (깜빡임 방지)
   if (!data) return null;
@@ -49,7 +81,25 @@ export default function TripList() {
   }
 
   const q = squash(query);
-  const shown = sortTrips(data.trips).filter((t) => q === "" || squash(t.title).includes(q));
+  const match = (t: Trip) => q === "" || squash(t.title).includes(q);
+  const { active, past } = splitTrips(data.trips);
+  const shownActive = active.filter(match);
+  const shownPast = past.filter(match);
+  const showJump = shownActive.length > 0 && shownPast.length > 0;
+
+  // 이동 버튼: 다가오는 여행 = 맨 위로, 다녀온 여행 = 그 칸 제목이 버튼 줄 바로 아래에 오게
+  const jumpTo = (target: "active" | "past") => {
+    if (target === "active") return window.scrollTo({ top: 0, behavior: "smooth" });
+    const bar = jumpBarRef.current;
+    const past = pastRef.current;
+    if (!bar || !past) return;
+    const y = window.scrollY + past.getBoundingClientRect().top - bar.getBoundingClientRect().height - 8;
+    window.scrollTo({ top: y, behavior: "smooth" });
+  };
+  const chipClass = (on: boolean) =>
+    `flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-[15px] font-semibold transition-colors ${
+      on ? "bg-sky-deep text-white" : "bg-white text-ink-muted active:bg-sky-soft"
+    }`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -80,20 +130,55 @@ export default function TripList() {
         )}
       </div>
 
-      {shown.length === 0 ? (
+      {/* 다가오는 / 다녀온 여행으로 바로 가기 (두 칸이 다 있을 때만, 내려도 위에 붙어 있어요) */}
+      {showJump && (
+        <div
+          ref={jumpBarRef}
+          className="sticky top-[var(--top-bar,env(safe-area-inset-top))] z-20 -mx-5 -my-2 bg-cloud px-5 py-2"
+        >
+          <div className="flex gap-2">
+            <button type="button" onClick={() => jumpTo("active")} className={chipClass(!inPast)}>
+              다가오는 여행 <span className="text-sm opacity-80">{shownActive.length}</span>
+            </button>
+            <button type="button" onClick={() => jumpTo("past")} className={chipClass(inPast)}>
+              다녀온 여행 <span className="text-sm opacity-80">{shownPast.length}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {shownActive.length === 0 && shownPast.length === 0 ? (
         <p className="rounded-3xl bg-white px-6 py-8 text-center text-[15px] text-ink-muted">
           &lsquo;{query.trim()}&rsquo;이(가) 들어간 여행이 없어요.
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {shown.map((trip) => (
-            <TripCard key={trip.id} trip={trip} />
-          ))}
-        </ul>
+        shownActive.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <SectionTitle title="다가오는 여행" count={shownActive.length} />
+            <ul className="flex flex-col gap-3">
+              {shownActive.map((trip) => (
+                <TripCard key={trip.id} trip={trip} />
+              ))}
+            </ul>
+          </section>
+        )
       )}
+
+      {/* 새 여행 만들기는 다가오는 여행 바로 아래 (다녀온 여행이 많아도 멀리 내려가지 않게) */}
       <Link href="/trips/new" className={newTripButtonClass}>
         + 새 여행 만들기
       </Link>
+
+      {shownPast.length > 0 && (
+        <section ref={pastRef} className="mt-4 flex flex-col gap-3">
+          <SectionTitle title="다녀온 여행" count={shownPast.length} />
+          <ul className="flex flex-col gap-2">
+            {shownPast.map((trip) => (
+              <TripCard key={trip.id} trip={trip} compact />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
