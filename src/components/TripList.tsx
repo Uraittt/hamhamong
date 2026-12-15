@@ -102,7 +102,7 @@ export default function TripList() {
     }`;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 pb-20">
       {/* 여행 이름으로 찾기 */}
       <div className="relative">
         <span aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2">
@@ -164,11 +164,6 @@ export default function TripList() {
         )
       )}
 
-      {/* 새 여행 만들기는 다가오는 여행 바로 아래 (다녀온 여행이 많아도 멀리 내려가지 않게) */}
-      <Link href="/trips/new" className={newTripButtonClass}>
-        + 새 여행 만들기
-      </Link>
-
       {shownPast.length > 0 && (
         <section ref={pastRef} className="mt-4 flex flex-col gap-3">
           <SectionTitle title="다녀온 여행" count={shownPast.length} />
@@ -179,6 +174,14 @@ export default function TripList() {
           </ul>
         </section>
       )}
+
+      {/* 새 여행 만들기: 아래 탭 바로 위 오른쪽에 떠 있는 버튼 (여행이 많아도 늘 보여요) */}
+      <Link
+        href="/trips/new"
+        className="fixed right-[max(20px,calc((100vw-480px)/2+20px))] bottom-[calc(64px+16px+env(safe-area-inset-bottom))] z-40 flex h-14 items-center gap-1 rounded-full bg-sky-deep pr-6 pl-5 text-base font-semibold text-white shadow-[0_6px_20px_rgba(24,119,192,0.35)] active:opacity-80"
+      >
+        <span aria-hidden className="text-xl leading-none">+</span> 새 여행
+      </Link>
     </div>
   );
 }
