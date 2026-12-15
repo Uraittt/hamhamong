@@ -77,49 +77,58 @@ export default function PlaceCard({
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
-      {/* 한 줄 카드: [번호] [아이콘] 이름 · 휴무 · 메모 표시 ... [⋮] [≡] (시간은 수정 화면에서) */}
+      {/* 카드: 윗줄 [번호] [아이콘] 이름 · 휴무 ... [⋮] [≡] (시간은 수정 화면에서)
+          메모가 있으면 아랫줄에 메모 글을 2줄까지 (넘치면 …, 전체는 눌러서 수정 화면에서) */}
       <button
         type="button"
         {...press}
-        className={`flex h-14 w-full select-none items-center gap-1.5 rounded-2xl pl-3 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
-          drag ? "pr-[88px]" : "pr-12"
+        className={`block w-full select-none rounded-2xl pl-3 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
+          place.memo ? "pr-4 pb-3" : ""
         }`}
       >
-        {number !== undefined && (
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-deep text-xs font-bold text-white"
-            style={color ? { backgroundColor: color } : undefined}
-          >
-            {number}
-          </span>
-        )}
-        {/* 항공권으로 넣은 공항(이름이 ✈️·🛬로 시작)은 카테고리 그림을 빼요: 그림이 두 개 겹치지 않게 */}
-        {!/^(✈️|🛬)/u.test(place.name) && (
-          <span aria-hidden className="shrink-0 text-base">
-            {style.icon}
-          </span>
-        )}
-        <span className="sr-only">{place.category}</span>
-        <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
-        {status && !status.open && (
-          // 그날 쉬는 날만 표시: 놓치면 안 되니 글자로 (여는 날은 아무 표시 없음)
-          <span title={status.text} className="shrink-0 rounded-full bg-red-50 px-1.5 text-xs font-bold text-red-500">
-            휴무<span className="sr-only"> ({status.text})</span>
-          </span>
-        )}
+        {/* 오른쪽 ⋮·≡ 버튼 자리는 윗줄에서만 비워 둬요 (메모 줄은 카드 끝까지 넓게) */}
+        <span className={`flex h-14 items-center gap-1.5 ${drag ? "pr-[88px]" : "pr-12"} ${place.memo ? "-mr-4" : ""}`}>
+          {number !== undefined && (
+            <span
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-deep text-xs font-bold text-white"
+              style={color ? { backgroundColor: color } : undefined}
+            >
+              {number}
+            </span>
+          )}
+          {/* 항공권으로 넣은 공항(이름이 ✈️·🛬로 시작)은 카테고리 그림을 빼요: 그림이 두 개 겹치지 않게 */}
+          {!/^(✈️|🛬)/u.test(place.name) && (
+            <span aria-hidden className="shrink-0 text-base">
+              {style.icon}
+            </span>
+          )}
+          <span className="sr-only">{place.category}</span>
+          <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
+          {status && !status.open && (
+            // 그날 쉬는 날만 표시: 놓치면 안 되니 글자로 (여는 날은 아무 표시 없음)
+            <span title={status.text} className="shrink-0 rounded-full bg-red-50 px-1.5 text-xs font-bold text-red-500">
+              휴무<span className="sr-only"> ({status.text})</span>
+            </span>
+          )}
+          {(place.lat === undefined || place.lng === undefined) && (
+            // 위치 없음: 줄 그은 핀 (지도에 안 보임)
+            <span title="위치 없음" className="shrink-0 text-ink-muted/50">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M12 21s-6-5.3-6-11a6 6 0 0 1 9.5-4.9M18 10c0 2.4-1 4.6-2.3 6.5M3 3l18 18" />
+              </svg>
+              <span className="sr-only">위치 없음</span>
+            </span>
+          )}
+        </span>
         {place.memo && (
-          <span title={place.memo} className="shrink-0 text-xs text-ink-muted/70">
-            <span aria-hidden>📝</span>
-            <span className="sr-only">메모: {place.memo}</span>
-          </span>
-        )}
-        {(place.lat === undefined || place.lng === undefined) && (
-          // 위치 없음: 줄 그은 핀 (지도에 안 보임)
-          <span title="위치 없음" className="shrink-0 text-ink-muted/50">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <path d="M12 21s-6-5.3-6-11a6 6 0 0 1 9.5-4.9M18 10c0 2.4-1 4.6-2.3 6.5M3 3l18 18" />
-            </svg>
-            <span className="sr-only">위치 없음</span>
+          // (버튼 안이라 p 대신 span. line-clamp가 block으로 만들어 줘요) 아이콘 자리에서 시작 (번호 칸 24px + 간격 6px만큼 들여쓰기)
+          <span
+            className={`-mt-2 line-clamp-2 text-[13px] leading-5 break-words whitespace-pre-line text-ink-muted ${
+              number !== undefined ? "pl-[30px]" : ""
+            }`}
+          >
+            <span className="sr-only">메모: </span>
+            {place.memo}
           </span>
         )}
       </button>
