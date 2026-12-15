@@ -77,7 +77,7 @@ export default function PlaceCard({
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
-      {/* 카드: 윗줄 [번호] [아이콘] 이름 · 휴무 ... [⋮] [≡] (시간은 수정 화면에서)
+      {/* 카드: 윗줄 [번호] [아이콘] [시간] 이름 · 휴무 ... [⋮] [≡]
           메모가 있으면 아랫줄에 메모 글을 2줄까지 (넘치면 …, 전체는 눌러서 수정 화면에서) */}
       <button
         type="button"
@@ -103,6 +103,13 @@ export default function PlaceCard({
             </span>
           )}
           <span className="sr-only">{place.category}</span>
+          {place.time && (
+            // 시간을 넣었으면 이름 앞에 (2026-12-15 HM 님)
+            <span className="shrink-0 text-[13px] font-semibold text-sky-deep tabular-nums">
+              <span className="sr-only">시간 </span>
+              {place.time}
+            </span>
+          )}
           <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
           {status && !status.open && (
             // 그날 쉬는 날만 표시: 놓치면 안 되니 글자로 (여는 날은 아무 표시 없음)
