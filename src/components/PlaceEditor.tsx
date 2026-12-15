@@ -14,6 +14,9 @@ const homeButtonClass =
 // placeId가 없으면 "장소 추가", 있으면 "장소 수정"
 export default function PlaceEditor({ placeId }: { placeId?: string }) {
   const router = useRouter();
+  // 화면 안 버튼으로 새로 들어올 때마다 바뀌는 표시 (아래 key에 넣어 입력칸을 저장된 내용으로 새로 채움)
+  // 앱이 나갔던 화면을 숨겨 두기만 해서(cacheComponents), 저장 안 하고 나간 입력이 남는 걸 막아요
+  const { bfcacheId } = router;
   const searchParams = useSearchParams();
   const data = useAppData();
 
@@ -69,7 +72,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
     return (
       <PlaceForm
         // 고치는 동안 다른 사람이 같은 장소를 고쳐도 내가 입력하던 내용은 그대로 (저장하면 내 것이 남음)
-        key={place.id}
+        key={`${place.id}-${bfcacheId}`}
         dayOptions={dayOptions}
         searchProvider={searchProvider}
         searchCenter={searchCenter}
@@ -90,7 +93,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
   return (
     <PlaceForm
       // 여행·날짜가 바뀌면 빈 양식으로 새로 시작 (다른 사람이 장소를 추가해도 입력 중인 내용은 그대로)
-      key={`${trip.id}-${day}`}
+      key={`${trip.id}-${day}-${bfcacheId}`}
       dayOptions={dayOptions}
       searchProvider={searchProvider}
       searchCenter={searchCenter}

@@ -9,11 +9,15 @@ import { createTrip, updateTrip, useAppData } from "@/lib/storage";
 // tripId가 없으면 "새 여행 만들기", 있으면 "여행 수정"
 export default function TripEditor({ tripId }: { tripId?: string }) {
   const router = useRouter();
+  // 화면 안 버튼으로 새로 들어올 때마다 바뀌는 표시 (아래 key에 넣어 입력칸을 저장된 내용으로 새로 채움)
+  // 앱이 나갔던 화면을 숨겨 두기만 해서(cacheComponents), 저장 안 하고 나간 입력이 남는 걸 막아요
+  const { bfcacheId } = router;
   const data = useAppData();
 
   if (!tripId) {
     return (
       <TripForm
+        key={bfcacheId}
         submitLabel="저장하기"
         onSubmit={(input) => {
           createTrip(input);
@@ -42,7 +46,7 @@ export default function TripEditor({ tripId }: { tripId?: string }) {
   return (
     <TripForm
       // 고치는 동안 다른 사람이 여행 정보를 고쳐도 내가 입력하던 내용은 그대로
-      key={trip.id}
+      key={`${trip.id}-${bfcacheId}`}
       initial={{
         title: trip.title,
         city: trip.city,
