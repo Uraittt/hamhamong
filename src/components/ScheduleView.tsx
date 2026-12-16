@@ -38,8 +38,11 @@ import type { Place } from "@/types/trip";
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
 const UNDO_MS = 5000; // 거리순 정렬 후 [되돌리기]를 보여주는 시간
 const MIN_FOR_SORT = 3; // 위치 있는 장소가 이만큼 있어야 [거리순] 버튼 표시 (2곳이면 바뀔 게 없음)
+const MIN_FOR_TIME_SORT = 2; // 시간 넣은 장소가 이만큼 있어야 [시간순] 버튼 표시
 
-type SortNotice = { day: number; previous: string[] | null }; // previous가 null이면 "이미 거리순"
+type SortKind = "distance" | "time";
+const SORT_LABEL: Record<SortKind, string> = { distance: "거리순", time: "시간순" };
+type SortNotice = { day: number; kind: SortKind; previous: string[] | null }; // previous가 null이면 "이미 정렬됨"
 
 const isMemo = (p: Place) => p.kind === "memo";
 
@@ -59,6 +62,26 @@ function withMemos(dayList: Place[], placeOrder: string[]): string[] {
     else after.get(owner)!.push(p.id);
   }
   return [...head, ...placeOrder.flatMap((id) => [id, ...(after.get(id) ?? [])])];
+}
+
+/**
+ * 시간순 순서 만들기 (2026-12-16 HM 님)
+ * - 시간을 넣은 장소끼리 이른 시간부터. 시간이 같으면 지금 순서 그대로
+ * - 시간 없는 장소와 메모는 바로 앞 '시간 있는 장소'에 붙어서 같이 움직여요
+ *   (그날 맨 앞, 첫 시간 있는 장소보다 앞에 있던 것들은 맨 앞에 그대로)
+ * 시간은 "HH:mm"(예: "09:30")이라 글자 비교만으로 시간 비교가 돼요
+ */
+function timeOrder(dayList: Place[]): string[] {
+  const head: string[] = [];
+  const groups: { time: string; ids: string[] }[] = [];
+  for (const p of dayList) {
+    if (!isMemo(p) && p.time) groups.push({ time: p.time, ids: [p.id] });
+    else if (groups.length === 0) head.push(p.id);
+    else groups[groups.length - 1].ids.push(p.id);
+  }
+  // Array.sort는 같은 값이면 원래 순서를 지켜요(안정 정렬)
+  groups.sort((a, b) => a.time.localeCompare(b.time));
+  return [...head, ...groups.flatMap((g) => g.ids)];
 }
 
 // 일정 탭 전체: 지도 + Day별 장소 목록 + 날짜 미정
@@ -167,7 +190,7 @@ export default function ScheduleView() {
     highlightTimer.current = setTimeout(() => setSelectedId(null), HIGHLIGHT_MS);
   };
 
-  // 거리순 정렬 + 5초 동안 [되돌리기]
+  // 거리순·시간순 정렬 + 5초 동안 [되돌리기]
   const [sortNotice, setSortNotice] = useState<SortNotice | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -177,17 +200,20 @@ export default function ScheduleView() {
     undoTimer.current = setTimeout(() => setSortNotice(null), UNDO_MS);
   };
 
-  const handleSortByDistance = (tripId: string, day: number) => {
+  const handleSort = (tripId: string, day: number, kind: SortKind) => {
     if (!data) return;
     const dayList = getDayPlaces(data, tripId, day);
     const before = dayList.map((p) => p.id);
-    const after = withMemos(dayList, nearestNeighborOrder(dayList.filter((p) => !isMemo(p))));
+    const after =
+      kind === "time"
+        ? timeOrder(dayList)
+        : withMemos(dayList, nearestNeighborOrder(dayList.filter((p) => !isMemo(p))));
     if (after.join() === before.join()) {
-      showNotice({ day, previous: null });
+      showNotice({ day, kind, previous: null });
       return;
     }
     setDayOrder(after);
-    showNotice({ day, previous: before });
+    showNotice({ day, kind, previous: before });
   };
 
   const handleUndo = () => {
@@ -337,6 +363,7 @@ export default function ScheduleView() {
         {days.map((day) => {
           const places = getDayPlaces(data, trip.id, day);
           const locatedCount = places.filter((p) => p.lat !== undefined && p.lng !== undefined).length;
+          const timedCount = places.filter((p) => !isMemo(p) && p.time).length;
           return (
             <section key={day} aria-labelledby={`day-${day}`} data-day-section={day}>
               <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
@@ -350,15 +377,29 @@ export default function ScheduleView() {
                   <span className="text-lg font-bold">Day {day}</span>
                   <span className="text-sm text-ink-muted">{formatDayDate(trip.startDate, day)}</span>
                 </h2>
-                {locatedCount >= MIN_FOR_SORT && (
-                  <button
-                    type="button"
-                    onClick={() => handleSortByDistance(trip.id, day)}
-                    aria-label={`Day ${day} 장소를 거리순으로 정렬`}
-                    className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
-                  >
-                    <span aria-hidden>↕</span> 거리순
-                  </button>
+                {(timedCount >= MIN_FOR_TIME_SORT || locatedCount >= MIN_FOR_SORT) && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {timedCount >= MIN_FOR_TIME_SORT && (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(trip.id, day, "time")}
+                        aria-label={`Day ${day} 장소를 시간순으로 정렬`}
+                        className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+                      >
+                        <span aria-hidden>🕐</span> 시간순
+                      </button>
+                    )}
+                    {locatedCount >= MIN_FOR_SORT && (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(trip.id, day, "distance")}
+                        aria-label={`Day ${day} 장소를 거리순으로 정렬`}
+                        className="flex h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-white px-3 text-sm font-semibold text-sky-deep active:bg-sky-soft"
+                      >
+                        <span aria-hidden>↕</span> 거리순
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
               {places.length === 0 ? (
@@ -560,7 +601,7 @@ export default function ScheduleView() {
         />
       )}
 
-      {/* 거리순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
+      {/* 거리순·시간순 정렬 결과 안내 (하단 탭 바로 위, 5초 뒤 사라짐) */}
       {sortNotice && (
         <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] z-40 mx-auto max-w-[480px] px-5">
           <div
@@ -570,8 +611,8 @@ export default function ScheduleView() {
             <span>
               {/* "Day 1을/Day 2를"처럼 숫자마다 조사가 달라서, 조사가 필요 없는 문장으로 */}
               {sortNotice.previous
-                ? `Day ${sortNotice.day} 장소를 거리순으로 정렬했어요`
-                : `Day ${sortNotice.day} 장소는 이미 거리순이에요`}
+                ? `Day ${sortNotice.day} 장소를 ${SORT_LABEL[sortNotice.kind]}으로 정렬했어요`
+                : `Day ${sortNotice.day} 장소는 이미 ${SORT_LABEL[sortNotice.kind]}이에요`}
             </span>
             {sortNotice.previous && (
               <button
