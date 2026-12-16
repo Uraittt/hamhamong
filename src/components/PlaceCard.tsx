@@ -77,17 +77,19 @@ export default function PlaceCard({
       } ${drag?.active && !drag.dragging ? "transition-transform duration-150" : "transition-shadow"}`}
       style={drag?.active ? { transform: `translateY(${drag.offset}px)${drag.dragging ? " scale(1.02)" : ""}` } : undefined}
     >
-      {/* 카드: 윗줄 [번호] [아이콘] [시간] 이름 · 휴무 ... [⋮] [≡]
-          메모가 있으면 아랫줄에 메모 글을 2줄까지 (넘치면 …, 전체는 눌러서 수정 화면에서) */}
+      {/* 카드: 윗줄 [번호] [아이콘] 이름 · 휴무 ... [⋮] [≡]
+          메모가 있으면 아랫줄에 메모 글을 2줄까지 (넘치면 …, 전체는 눌러서 수정 화면에서)
+          시간은 오른쪽 ⋮ 버튼 바로 아래 (2026-12-16 HM 님) */}
       <button
         type="button"
         {...press}
         className={`block w-full select-none rounded-2xl pl-3 text-left transition-transform [-webkit-touch-callout:none] active:scale-[0.98] ${
-          place.memo ? "pr-4 pb-3" : ""
-        }`}
+          drag ? "pr-[88px]" : "pr-12"
+        } ${place.memo ? "pb-3" : ""}`}
       >
-        {/* 오른쪽 ⋮·≡ 버튼 자리는 윗줄에서만 비워 둬요 (메모 줄은 카드 끝까지 넓게) */}
-        <span className={`flex h-14 items-center gap-1.5 ${drag ? "pr-[88px]" : "pr-12"} ${place.memo ? "-mr-4" : ""}`}>
+        {/* 오른쪽 ⋮·≡ 버튼 자리는 메모 줄까지 비워 둬요: 메모 카드처럼 글이 버튼 앞에서 끝나게 (2026-12-16 HM 님)
+            시간만 있고 메모가 없으면 ⋮ 아래 시간이 들어갈 만큼 카드를 조금 높게 (56 → 64px) */}
+        <span className={`flex items-center gap-1.5 ${place.time && !place.memo ? "h-16" : "h-14"}`}>
           {number !== undefined && (
             <span
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-deep text-xs font-bold text-white"
@@ -103,13 +105,6 @@ export default function PlaceCard({
             </span>
           )}
           <span className="sr-only">{place.category}</span>
-          {place.time && (
-            // 시간을 넣었으면 이름 앞에 (2026-12-15 HM 님)
-            <span className="shrink-0 text-[13px] font-semibold text-sky-deep tabular-nums">
-              <span className="sr-only">시간 </span>
-              {place.time}
-            </span>
-          )}
           <h3 className="min-w-0 truncate text-[15px] font-bold">{place.name}</h3>
           {status && !status.open && (
             // 그날 쉬는 날만 표시: 놓치면 안 되니 글자로 (여는 날은 아무 표시 없음)
@@ -127,6 +122,17 @@ export default function PlaceCard({
             </span>
           )}
         </span>
+        {place.time && (
+          // 시간: ⋮ 버튼 바로 아래 가운데 (⋮ 버튼과 같은 가로 자리·폭 44px). 버튼 안이라 눌러도 수정 화면으로
+          <span
+            className={`absolute top-[42px] w-11 text-center text-[13px] leading-4 font-semibold text-sky-deep tabular-nums ${
+              drag ? "right-11" : "right-2"
+            }`}
+          >
+            <span className="sr-only">시간 </span>
+            {place.time}
+          </span>
+        )}
         {place.memo && (
           // (버튼 안이라 p 대신 span. line-clamp가 block으로 만들어 줘요) 아이콘 자리에서 시작 (번호 칸 24px + 간격 6px만큼 들여쓰기)
           <span
