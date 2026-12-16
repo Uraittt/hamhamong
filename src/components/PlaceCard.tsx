@@ -88,8 +88,8 @@ export default function PlaceCard({
         } ${place.memo ? "pb-3" : ""}`}
       >
         {/* 오른쪽 ⋮·≡ 버튼 자리는 메모 줄까지 비워 둬요: 메모 카드처럼 글이 버튼 앞에서 끝나게 (2026-12-16 HM 님)
-            시간만 있고 메모가 없으면 ⋮ 아래 시간이 들어갈 만큼 카드를 조금 높게 (56 → 64px) */}
-        <span className={`flex items-center gap-1.5 ${place.time && !place.memo ? "h-16" : "h-14"}`}>
+            시간만 있고 메모가 없으면 ⋮ 아래 시간이 들어갈 만큼 카드를 조금 높게 (56 → 68px) */}
+        <span className={`flex items-center gap-1.5 ${place.time && !place.memo ? "h-[68px]" : "h-14"}`}>
           {number !== undefined && (
             <span
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-deep text-xs font-bold text-white"
@@ -123,10 +123,10 @@ export default function PlaceCard({
           )}
         </span>
         {place.time && (
-          // 시간: ⋮ 버튼 바로 아래 가운데 (⋮ 버튼과 같은 가로 자리·폭 44px). 버튼 안이라 눌러도 수정 화면으로
+          // 시간: ⋮·≡ 버튼 바로 아래, 두 버튼 폭 가운데에 크게 (2026-12-16 HM 님). 버튼 안이라 눌러도 수정 화면으로
           <span
-            className={`absolute top-[42px] w-11 text-center text-[13px] leading-4 font-semibold text-sky-deep tabular-nums ${
-              drag ? "right-11" : "right-2"
+            className={`absolute top-[40px] text-center text-lg leading-6 font-bold text-sky-deep tabular-nums ${
+              drag ? "right-2 w-[80px]" : "right-1 w-14"
             }`}
           >
             <span className="sr-only">시간 </span>
