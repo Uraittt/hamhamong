@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import EmptyState from "@/components/EmptyState";
+import GuestLinkCard from "@/components/GuestLinkCard";
 import { useAuth } from "@/lib/auth";
 import { formatDateRange } from "@/lib/date";
 import { getTripMembers } from "@/lib/people";
@@ -131,6 +132,8 @@ export default function TripMembers({ tripId }: { tripId: string }) {
         링크는 7일 동안 쓸 수 있어요. 받은 사람이 링크를 열고 로그인하면 이 여행의 일정·준비물·가계부를 함께
         보고 고칠 수 있어요.
       </p>
+
+      <GuestLinkCard tripId={trip.id} tripTitle={trip.title} />
     </div>
   );
 }

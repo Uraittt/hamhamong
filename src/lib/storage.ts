@@ -61,6 +61,9 @@ import {
 
 let state: AppData | null = null; // null = 아직 안 불러옴
 let userId: string | null = null; // 지금 로그인한 사람
+// 손님 모드(2026-12-16): 공유받은 일정을 이 폰에만 저장하는 키. null이면 보통(로그인) 모드
+// 손님 모드에서는 서버에 아무것도 보내지 않고, 고칠 때마다 이 키로 브라우저에 저장해요
+let guestKey: string | null = null;
 
 // 데이터가 바뀌면 화면들에게 "다시 그려!"라고 알려주는 명단
 const listeners = new Set<() => void>();
@@ -86,7 +89,42 @@ function current(): AppData {
 function setState(next: AppData) {
   state = next;
   emit();
-  saveCacheSoon();
+  if (guestKey) saveGuestCopy();
+  else saveCacheSoon();
+}
+
+// ---------- 손님 모드 (로그인 없이 공유받은 일정) ----------
+
+function saveGuestCopy() {
+  if (!guestKey || !state) return;
+  try {
+    window.localStorage.setItem(guestKey, JSON.stringify(state));
+  } catch {
+    // 저장 공간이 가득 차도 화면은 계속 쓸 수 있게
+  }
+}
+
+/** 지금 손님 모드인지 */
+export function isGuestMode(): boolean {
+  return guestKey !== null;
+}
+
+/**
+ * 손님 모드 시작: 받은 일정(data)을 화면에 띄우고, 고칠 때마다 key로 이 폰에 저장해요.
+ * 로그인한 사람의 데이터·실시간 연결은 내려놓아요.
+ */
+export function startGuestData(key: string, data: AppData) {
+  stopRealtime();
+  outbox = [];
+  outboxUid = null;
+  userId = data.me;
+  syncedAt = null;
+  usingCache = false;
+  unsavedLocal = false;
+  networkDown = false;
+  guestKey = key;
+  setState(data);
+  updateConnection();
 }
 
 // "지금 보는 여행"은 기기(브라우저)마다 따로, 사람마다 따로
@@ -206,7 +244,7 @@ function saveOutbox() {
 
 /** 고친 것 하나(여러 줄일 수 있음)를 보낼 목록에 넣고 보내기 시작 */
 function record(...ops: Op[]) {
-  if (ops.length === 0 || !userId) return;
+  if (ops.length === 0 || !userId || guestKey) return; // 손님 모드는 서버에 안 보내요
   loadOutbox(userId);
   updateConnection();
   const g = outboxNext++;
@@ -443,12 +481,14 @@ export function canEdit(): boolean {
  * 보관한 것도 없으면 오류를 그대로 던져요 (불러오기 실패 화면).
  */
 export async function loadAppDataOrCache(uid: string): Promise<void> {
+  if (guestKey) return; // 손님 모드 중에는 로그인한 사람 데이터를 불러오지 않아요
   try {
     // 폰이 "인터넷 없음"(비행기 모드 등)이라고 알려주면 기다리지 않고 바로 보관본으로
     // (Supabase는 실패하면 몇 번 다시 시도해서, 그냥 두면 몇 초 걸려요)
     if (!navigator.onLine && readCache(uid)) throw new Error("offline");
     await loadAppData(uid);
   } catch (err) {
+    if (guestKey) return;
     const cache = readCache(uid);
     if (!cache) throw err;
     userId = uid;
@@ -496,6 +536,7 @@ function check<T extends { error: unknown }>(res: T): T {
 }
 
 function persist(op: (sb: Supabase) => Promise<unknown>) {
+  if (guestKey) return; // 손님 모드는 서버에 안 보내요
   pending++;
   queue = queue
     .then(async () => {
@@ -581,6 +622,7 @@ export async function loadAppData(uid: string): Promise<void> {
     // 무시
   }
 
+  if (guestKey) return; // 불러오는 사이 손님 모드가 시작됐으면 덮어쓰지 않아요
   userId = uid;
   syncedAt = new Date().toISOString();
   usingCache = false;
@@ -666,7 +708,7 @@ async function checkMemosReady(sb: Supabase): Promise<boolean> {
  * 아직 저장 중인 게 있으면 그게 끝난 뒤에, 그래도 남아 있으면 건너뛰어요.
  */
 export async function refreshAppData(): Promise<void> {
-  if (!userId) return;
+  if (!userId || guestKey) return;
   // 끊긴 동안 고친 게 있으면 먼저 보내요
   await flushOutbox();
   await queue;
@@ -691,6 +733,7 @@ if (typeof window !== "undefined") {
 
 /** 로그아웃하면 들고 있던 데이터 비우기 */
 export function resetAppData() {
+  if (guestKey) return; // 손님 모드는 로그인과 상관없어요
   stopRealtime();
   state = null;
   userId = null;

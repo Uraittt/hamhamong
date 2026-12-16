@@ -59,6 +59,14 @@ create table public.trip_invites (
   created_at timestamptz not null default now()
 );
 
+-- 손님 링크 (/guest/코드): 함께 가지 않는 사람에게 일정만 공유. 여행마다 1개 (12_손님공유.sql)
+create table public.trip_guest_links (
+  code       text primary key default replace(gen_random_uuid()::text, '-', ''),
+  trip_id    uuid not null unique references public.trips (id) on delete cascade,
+  created_by uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
 -- 일정의 장소
 create table public.places (
   id           uuid primary key default gen_random_uuid(),
@@ -328,6 +336,29 @@ begin
 end;
 $$;
 
+-- 손님 링크로 일정 받기. 코드가 없거나 꺼졌으면 null
+create or replace function public.guest_trip(p_code text)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'trip', jsonb_build_object(
+      'id', t.id, 'title', t.title, 'city', t.city, 'city_id', t.city_id, 'country', t.country,
+      'is_domestic', t.is_domestic, 'city_center', t.city_center,
+      'start_date', t.start_date, 'end_date', t.end_date,
+      'created_at', t.created_at, 'updated_at', t.updated_at
+    ),
+    'places', coalesce((
+      select jsonb_agg(to_jsonb(p) - 'created_at' - 'updated_at')
+      from public.places p
+      where p.trip_id = t.id
+    ), '[]'::jsonb)
+  )
+  from public.trip_guest_links l
+  join public.trips t on t.id = l.trip_id
+  where l.code = p_code;
+$$;
+
 -- 함수는 로그인한 사람만 부를 수 있게 (트리거용 함수는 아무도 직접 못 부르게)
 revoke execute on function public.is_trip_member(uuid)   from public, anon;
 revoke execute on function public.shares_trip_with(uuid) from public, anon;
@@ -340,6 +371,8 @@ grant  execute on function public.is_trip_member(uuid)   to authenticated;
 grant  execute on function public.shares_trip_with(uuid) to authenticated;
 grant  execute on function public.invite_info(text)      to authenticated;
 grant  execute on function public.join_trip(text)        to authenticated;
+revoke execute on function public.guest_trip(text)       from public;
+grant  execute on function public.guest_trip(text)       to anon, authenticated;  -- 손님은 로그인 없이 불러요
 
 
 -- ---------------------------------------------------------------------
@@ -356,6 +389,7 @@ alter table public.expenses        enable row level security;
 alter table public.bank_accounts      enable row level security;
 alter table public.trip_bank_accounts enable row level security;
 alter table public.checklist_checks   enable row level security;
+alter table public.trip_guest_links   enable row level security;
 
 -- 로그인 안 한 사람(anon)은 아무 표도 못 봄. 로그인한 사람(authenticated)만 아래 규칙대로
 revoke all on public.profiles, public.trips, public.trip_members, public.trip_invites,
@@ -368,6 +402,8 @@ revoke all on public.bank_accounts, public.trip_bank_accounts from anon;
 grant select, insert, update, delete on public.bank_accounts, public.trip_bank_accounts to authenticated;
 revoke all on public.checklist_checks from anon;
 grant select, insert, delete on public.checklist_checks to authenticated;
+revoke all on public.trip_guest_links from anon;
+grant select, insert, delete on public.trip_guest_links to authenticated;
 
 -- profiles: 내 것 + 같은 여행에 있는 사람 것은 보기, 고치기는 내 것만
 create policy "profiles: 나와 함께하는 사람 보기" on public.profiles
@@ -412,6 +448,17 @@ create policy "trip_invites: 멤버 만들기" on public.trip_invites
   for insert to authenticated
   with check (public.is_trip_member(trip_id) and created_by = (select auth.uid()));
 create policy "trip_invites: 멤버 지우기" on public.trip_invites
+  for delete to authenticated
+  using (public.is_trip_member(trip_id));
+
+-- trip_guest_links: 멤버만 손님 링크 만들기·보기·지우기(끄기). 손님은 guest_trip 함수로만 읽어요
+create policy "trip_guest_links: 멤버 보기" on public.trip_guest_links
+  for select to authenticated
+  using (public.is_trip_member(trip_id));
+create policy "trip_guest_links: 멤버 만들기" on public.trip_guest_links
+  for insert to authenticated
+  with check (public.is_trip_member(trip_id) and created_by = (select auth.uid()));
+create policy "trip_guest_links: 멤버 지우기" on public.trip_guest_links
   for delete to authenticated
   using (public.is_trip_member(trip_id));
 

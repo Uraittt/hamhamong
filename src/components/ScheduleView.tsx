@@ -33,6 +33,7 @@ import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
 import { dayWeekday, formatDateRange, formatDayDate, formatDuration, todayTripDay, tripDayCount } from "@/lib/date";
 import { useScheduleScroll } from "@/lib/useScheduleScroll";
+import { useGuestCode } from "@/lib/guest";
 import type { Place } from "@/types/trip";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
@@ -65,6 +66,7 @@ function withMemos(dayList: Place[], placeOrder: string[]): string[] {
 export default function ScheduleView() {
   const data = useAppData();
   const trip = data ? getCurrentTrip(data) : null;
+  const guest = useGuestCode() !== null; // 손님 모드면 다른 여행 보기를 숨겨요 (여행이 하나뿐)
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -270,7 +272,8 @@ export default function ScheduleView() {
         }
       />
       <main className="flex flex-col gap-8 px-5 pb-8">
-        <OtherTripLink />
+        {/* 손님 모드: 다른 여행 보기 대신 빈 칸 (아래 고정 영역이 위로 겹치지 않게) */}
+        {guest ? <div aria-hidden /> : <OtherTripLink />}
 
         {/* 맨 위 고정 영역: 목록을 내려도 Day 버튼과 지도가 화면 위에 붙어 있음 (지도는 작게 접힘) */}
         {scroll.stuck && (
