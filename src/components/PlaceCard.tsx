@@ -8,6 +8,7 @@ import { deletePlace } from "@/lib/storage";
 import { openPlaceLink } from "@/lib/maps/placeLink";
 import { useLongPress } from "@/lib/useLongPress";
 import { statusOnWeekday } from "@/lib/hours";
+import { useScheduleHome } from "@/lib/guest";
 
 // 카테고리별 아이콘과 색
 export const CATEGORY_STYLE: Record<PlaceCategory, { icon: string; chip: string }> = {
@@ -53,7 +54,7 @@ export default function PlaceCard({
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const style = CATEGORY_STYLE[place.category];
-  const editHref = `/schedule/places/${place.id}/edit`;
+  const editHref = `${useScheduleHome()}/places/${place.id}/edit`; // 손님이면 /guest/코드/places/…
 
   // 탭: 수정 화면 / 길게 누르기: 메뉴
   const press = useLongPress(

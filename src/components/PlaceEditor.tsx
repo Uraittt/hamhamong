@@ -7,6 +7,7 @@ import PlaceForm from "@/components/PlaceForm";
 import { addPlace, getCurrentTrip, updatePlace, useAppData } from "@/lib/storage";
 import { formatDayDate, tripDayCount } from "@/lib/date";
 import { mapProviderFor } from "@/lib/maps/config";
+import { useScheduleHome } from "@/lib/guest";
 
 const homeButtonClass =
   "flex h-12 w-full items-center justify-center rounded-2xl bg-sky-deep text-base font-semibold text-white";
@@ -19,6 +20,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
   const { bfcacheId } = router;
   const searchParams = useSearchParams();
   const data = useAppData();
+  const home = useScheduleHome(); // 일정 화면 주소 (손님이면 /guest/코드)
 
   if (!data) return null; // 저장소 읽는 중
 
@@ -31,7 +33,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
   if (place?.kind === "memo") {
     return (
       <EmptyState icon="📝" title="메모는 일정에서 고쳐요" description="일정 탭에서 메모 카드를 눌러 주세요.">
-        <Link href="/schedule" className={homeButtonClass}>
+        <Link href={home} className={homeButtonClass}>
           일정으로
         </Link>
       </EmptyState>
@@ -45,7 +47,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
         title={placeId ? "장소를 찾을 수 없어요" : "먼저 여행을 만들어 주세요"}
         description={placeId ? "이미 삭제된 장소일 수 있어요." : undefined}
       >
-        <Link href={placeId ? "/schedule" : "/trips/new"} className={homeButtonClass}>
+        <Link href={placeId ? home : "/trips/new"} className={homeButtonClass}>
           {placeId ? "일정으로" : "+ 새 여행 만들기"}
         </Link>
       </EmptyState>
@@ -80,7 +82,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
         submitLabel="수정 완료"
         onSubmit={(input) => {
           updatePlace(place.id, input);
-          router.push("/schedule");
+          router.push(home);
         }}
       />
     );
@@ -101,7 +103,7 @@ export default function PlaceEditor({ placeId }: { placeId?: string }) {
       submitLabel="저장하기"
       onSubmit={(input) => {
         addPlace(trip.id, input);
-        router.push("/schedule");
+        router.push(home);
       }}
     />
   );

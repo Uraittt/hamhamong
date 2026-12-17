@@ -33,7 +33,7 @@ import type { MapPoint } from "@/lib/maps/pin";
 import { nearestNeighborOrder } from "@/lib/geo";
 import { dayWeekday, formatDateRange, formatDayDate, formatDuration, todayTripDay, tripDayCount } from "@/lib/date";
 import { useScheduleScroll } from "@/lib/useScheduleScroll";
-import { useGuestCode } from "@/lib/guest";
+import { useGuestCode, useScheduleHome } from "@/lib/guest";
 import type { Place } from "@/types/trip";
 
 const HIGHLIGHT_MS = 2500; // 핀을 눌렀을 때 카드를 강조하는 시간
@@ -67,6 +67,7 @@ export default function ScheduleView() {
   const data = useAppData();
   const trip = data ? getCurrentTrip(data) : null;
   const guest = useGuestCode() !== null; // 손님 모드면 다른 여행 보기를 숨겨요 (여행이 하나뿐)
+  const home = useScheduleHome(); // 장소 추가 주소의 앞부분 (손님이면 /guest/코드)
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -430,7 +431,7 @@ export default function ScheduleView() {
               {/* [+ 장소 추가] [+ 메모] (메모는 11_메모카드.sql 실행 뒤에만) */}
               <div className="flex gap-2">
                 <Link
-                  href={`/schedule/places/new?day=${day}`}
+                  href={`${home}/places/new?day=${day}`}
                   className="flex h-12 flex-1 items-center justify-center rounded-2xl border-2 border-dashed border-line text-base font-semibold text-sky-deep active:bg-sky-soft"
                 >
                   + 장소 추가

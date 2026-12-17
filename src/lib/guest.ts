@@ -84,6 +84,15 @@ export function useGuestCode(): string | null {
   );
 }
 
+/**
+ * 일정 화면 주소: 손님 모드면 /guest/코드, 아니면 /schedule (2026-12-17)
+ * 손님 화면 주소에 코드를 남겨 두어야 주소를 다른 브라우저로 열어도 공유받은 일정이 열려요
+ */
+export function useScheduleHome(): string {
+  const code = useGuestCode();
+  return code ? `/guest/${code}` : "/schedule";
+}
+
 /** 이 폰에 저장해 둔 손님 일정 (없으면 null) */
 export function readGuestCopy(code: string): AppData | null {
   try {

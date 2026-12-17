@@ -73,13 +73,14 @@ function Gate({ children, pathname }: { children: React.ReactNode; pathname: str
   // 주소(pathname)는 PathWatcher가 알려줘요 (usePathname을 여기서 바로 쓰면 빌드 때 미리 만들기가 막혀요)
   const guestCode = useGuestCode();
   const guestPath = pathname.startsWith("/guest/");
-  const guestAllowed = guestPath || pathname === "/schedule" || pathname.startsWith("/schedule/");
-  const showGuest = guestPath || (guestCode !== null && guestAllowed);
+  // 손님 화면은 모두 /guest/코드 아래에 있어요 (2026-12-17: 주소에 코드를 남겨 다른 브라우저로 열어도 같은 일정)
+  const showGuest = guestPath;
 
-  // 손님이 다른 화면(여행 목록 등)으로 가려 하면 새로 열기 → 로그인 안 했으면 다시 손님 일정으로
+  // 손님 모드에서 다른 화면(여행 목록·예전 /schedule 주소 등)으로 가려 하면 새로 열기
+  // → 로그인 안 했으면 다시 손님 일정으로, 로그인했으면 내 앱으로
   useEffect(() => {
-    if (guestCode && !guestAllowed) window.location.assign(pathname);
-  }, [guestCode, guestAllowed, pathname]);
+    if (pathname && guestCode && !guestPath) window.location.assign(pathname);
+  }, [guestCode, guestPath, pathname]);
 
   // 손님이 홈 화면에 추가할 때 아이콘이 그 손님 링크를 열도록 앱 정보(manifest) 주소를 바꿔 둬요
   // Next.js가 화면을 옮길 때 <head>를 다시 그려 원래 주소로 돌려놓을 수 있어서, 바뀔 때마다 다시 고쳐요
@@ -177,7 +178,7 @@ function Gate({ children, pathname }: { children: React.ReactNode; pathname: str
     return (
       <>
         {children}
-        {guestCode && pathname === "/schedule" && <GuestTools code={guestCode} />}
+        {guestCode && pathname === `/guest/${guestCode}` && <GuestTools code={guestCode} />}
         <SaveErrorToast />
       </>
     );
