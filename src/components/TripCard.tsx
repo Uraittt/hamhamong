@@ -63,8 +63,14 @@ export default function TripCard({ trip, compact = false }: { trip: Trip; compac
           <p className="mt-0.5 truncate text-sm text-ink-muted">
             {trip.city} · {formatDateRange(trip.startDate, trip.endDate)} ·{" "}
             {formatDuration(trip.startDate, trip.endDate)}
-            {shared && data && <> · 👥 {getTripMembers(data, trip.id).length}명</>}
           </p>
+          {/* 함께한 사람: 날짜 줄 끝에 붙이면 잘려서, 이름을 따로 한 줄로 보여줘요 */}
+          {shared && data && (
+            <p className="mt-0.5 truncate text-sm text-ink-muted">
+              <span aria-hidden>👥 </span>
+              {memberNames(data, trip.id)}
+            </p>
+          )}
         </button>
       ) : (
         <button
